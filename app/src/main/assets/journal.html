@@ -608,6 +608,54 @@
   }
   .section-header h2 { font-family: var(--font-display); font-size: 1.5rem; color: var(--text); }
 
+  /* ---- QUESTION ANSWER TYPES ---- */
+  .qf-wrap { display: flex; flex-direction: column; gap: 12px; }
+  .qf-sub { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .qf-label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text); margin-bottom: 8px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  .qf-num-row { display: flex; align-items: center; gap: 8px; }
+  .qf-num-row input[type="number"] {
+    flex: 1; min-width: 0; text-align: center; font-size: 1.05rem; font-weight: 700;
+    font-family: var(--font-mono); padding: 10px 8px; border: 1.5px solid var(--border);
+    border-radius: 9px; background: var(--surface); color: var(--text); outline: none;
+  }
+  .qf-num-row input[type="number"]:focus { border-color: var(--accent); }
+  .qf-step-btn {
+    width: 46px; height: 46px; flex-shrink: 0; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--text); font-size: 1.4rem; font-weight: 700; cursor: pointer;
+  }
+  .qf-step-btn:active { background: var(--accent-light); border-color: var(--accent); }
+  .qf-unit { font-size: 0.82rem; color: var(--text2); font-weight: 600; min-width: 24px; }
+  .qf-slider-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; min-height: 26px; }
+  .qf-slider-val { font-family: var(--font-mono); font-weight: 700; color: var(--accent); font-size: 1.1rem; }
+  .qf-slider-val.unset { color: var(--text2); font-weight: 400; font-size: 0.78rem; font-family: var(--font-body); }
+  .qf-slider { width: 100%; accent-color: var(--accent); height: 34px; cursor: pointer; margin: 0; display: block; }
+  .qf-slider.unset { opacity: 0.45; }
+  .qf-slider-scale { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text2); font-family: var(--font-mono); }
+  .qf-clear { background: none; border: none; color: var(--text2); font-size: 0.75rem; cursor: pointer; text-decoration: underline; padding: 4px 2px; font-family: inherit; }
+  .qf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .qf-chip {
+    padding: 10px 16px; border-radius: 22px; border: 1.5px solid var(--border); background: var(--surface);
+    color: var(--text); font-size: 0.86rem; cursor: pointer; font-family: inherit;
+  }
+  .qf-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  /* question builder (settings) */
+  .qb-box { margin-top: 14px; padding: 14px; border: 1.5px dashed var(--border); border-radius: 12px; background: var(--surface); }
+  .qb-title { font-size: 0.88rem; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+  .qb-lab { display: block; font-size: 0.7rem; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin: 12px 0 6px; }
+  .qb-lab2 { display: block; font-size: 0.7rem; font-weight: 600; color: var(--text2); margin-bottom: 4px; }
+  .qb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; margin-top: 10px; }
+  .qb-cfg { margin-top: 6px; }
+  .qb-sec { font-size: 0.8rem; font-weight: 700; color: var(--text); margin: 18px 0 6px; }
+  .qb-sec span { font-weight: 400; color: var(--text2); font-size: 0.72rem; }
+  .qb-sub { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .qb-sub-head { display: flex; gap: 6px; align-items: center; }
+  .qb-sub-head input { flex: 1; min-width: 0; }
+  .qb-preview { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .qb-hint { font-size: 0.78rem; color: var(--text2); font-style: italic; }
+  .qb-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .cq-row-meta { font-size: 0.72rem; color: var(--accent); margin-top: 3px; word-break: break-word; }
+  .cq-row-actions { display: flex; gap: 2px; flex-shrink: 0; flex-wrap: wrap; }
+
   /* ---- QUESTION SESSION ---- */
   .q-session-card {
     background: var(--surface);
@@ -2431,11 +2479,12 @@ async function _saveDraftForCat(cat) {
     ? cqMap[cat]
     : (state.settings.customQuestions || []);
 
-  const cqAnswers = {}, cqSeconds = {};
+  const cqAnswers = {}, cqSeconds = {}, cqRaw = {};
   qs.forEach((q, i) => {
-    const el = document.getElementById('cq-ans-' + i);
-    cqAnswers[q] = el ? el.value : '';
-    cqSeconds[q] = cqTimers[i] ? cqTimers[i].seconds : 0;
+    const key = qText(q);
+    cqAnswers[key] = cqGetText(i);
+    cqRaw[key] = cqGetRaw(i);
+    cqSeconds[key] = cqTimers[i] ? cqTimers[i].seconds : 0;
   });
 
   const draft = {
@@ -2446,6 +2495,7 @@ async function _saveDraftForCat(cat) {
     tags     : [...newEntryTags],
     cqAnswers,
     cqSeconds,
+    cqRaw,
     savedAt  : Date.now()
   };
 
@@ -2515,11 +2565,12 @@ function _buildDraftObject() {
     ? cqMap[cat]
     : (state.settings.customQuestions || []);
 
-  const cqAnswers = {}, cqSeconds = {};
+  const cqAnswers = {}, cqSeconds = {}, cqRaw = {};
   qs.forEach((q, i) => {
-    const el = document.getElementById('cq-ans-' + i);
-    cqAnswers[q] = el ? el.value : '';
-    cqSeconds[q] = cqTimers[i] ? cqTimers[i].seconds : 0;
+    const key = qText(q);
+    cqAnswers[key] = cqGetText(i);
+    cqRaw[key] = cqGetRaw(i);
+    cqSeconds[key] = cqTimers[i] ? cqTimers[i].seconds : 0;
   });
 
   return {
@@ -2530,6 +2581,7 @@ function _buildDraftObject() {
     tags     : [...newEntryTags],
     cqAnswers,
     cqSeconds,
+    cqRaw,
     savedAt  : Date.now()
   };
 }
@@ -2656,10 +2708,11 @@ function _restoreCQFromDraft(draft) {
     : (state.settings.customQuestions || []);
 
   qs.forEach((q, i) => {
-    const el = document.getElementById('cq-ans-' + i);
-    if (!el) return;
-    el.value = draft.cqAnswers?.[q] || '';
-    const secs = draft.cqSeconds?.[q] || 0;
+    if (!cqFields[i]) return;
+    const key = qText(q);
+    const raw = (draft.cqRaw && Object.prototype.hasOwnProperty.call(draft.cqRaw, key)) ? draft.cqRaw[key] : (draft.cqAnswers?.[key] || '');
+    cqSetRaw(i, raw);
+    const secs = draft.cqSeconds?.[key] || 0;
     if (cqTimers[i] && secs) {
       cqTimers[i].seconds = secs;
       const m = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -3085,6 +3138,202 @@ function removeCategory(i) {
 //  CUSTOM QUESTIONS
 // =====================================
 // per-question entry timers (separate from qTimers used in questions page)
+// =====================================
+//  QUESTION ANSWER TYPES
+//  text / number / slider / choice / multi-select / yes-no, plus sub-questions
+// =====================================
+const CQ_TYPES = [
+  { v: 'text',   label: 'Text' },
+  { v: 'number', label: 'Number' },
+  { v: 'slider', label: 'Slider' },
+  { v: 'choice', label: 'Choice (pick one)' },
+  { v: 'multi',  label: 'Multi-select (pick many)' },
+  { v: 'yesno',  label: 'Yes / No' }
+];
+let cqFields = {};   // index -> field widget of the question currently shown in the write form
+
+function _qfEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+// A question is either a plain string (text answer) or an object {text, type, ..., subs:[...]}
+function qObj(q) { return (q && typeof q === 'object') ? q : { text: String(q == null ? '' : q), type: 'text' }; }
+function qText(q) { return (q && typeof q === 'object') ? String(q.text || '') : String(q == null ? '' : q); }
+function _qfNum(v, dflt) { const n = parseFloat(v); return isNaN(n) ? dflt : n; }
+function cqTypeLabel(t) { const x = CQ_TYPES.find(c => c.v === t); return x ? x.label : 'Text'; }
+
+// Builds one answer widget. Returns { el, get(), set(raw), text(), focus() }
+//   get()  -> raw value (used to restore drafts)
+//   text() -> readable string that is saved in the entry (e.g. "2.5 hrs", "Low", "Phone, Sleep")
+function buildQField(spec, opts) {
+  opts = opts || {};
+  const onChange = opts.onChange || function () {};
+  const type = spec.type || 'text';
+  const unit = String(spec.unit || '').trim();
+  const root = document.createElement('div');
+  const f = { el: root, focus: function () {} };
+
+  // ---------- NUMBER ----------
+  if (type === 'number') {
+    const min = _qfNum(spec.min, null), max = _qfNum(spec.max, null);
+    const stepRaw = _qfNum(spec.step, 1);
+    const step = stepRaw > 0 ? stepRaw : 1;
+    root.className = 'qf-num-row';
+    root.innerHTML =
+      '<button type="button" class="qf-step-btn" aria-label="Decrease">−</button>' +
+      '<input type="number" inputmode="decimal" step="any" placeholder="0">' +
+      '<button type="button" class="qf-step-btn" aria-label="Increase">+</button>' +
+      (unit ? '<span class="qf-unit">' + _qfEsc(unit) + '</span>' : '');
+    const inp = root.querySelector('input');
+    const btns = root.querySelectorAll('.qf-step-btn');
+    const clamp = v => {
+      if (min !== null && v < min) v = min;
+      if (max !== null && v > max) v = max;
+      return Math.round(v * 1000) / 1000;
+    };
+    inp.addEventListener('input', () => onChange());
+    inp.addEventListener('change', () => {
+      if (inp.value !== '') { const v = parseFloat(inp.value); if (!isNaN(v)) inp.value = clamp(v); }
+      onChange();
+    });
+    const bump = d => {
+      let v = parseFloat(inp.value);
+      if (isNaN(v)) v = (min !== null) ? min : (d > 0 ? step : 0);
+      else v = v + d * step;
+      inp.value = clamp(v);
+      onChange();
+    };
+    btns[0].addEventListener('click', () => bump(-1));
+    btns[1].addEventListener('click', () => bump(1));
+    f.get = () => inp.value;
+    f.set = r => { inp.value = (r === null || r === undefined) ? '' : String(r); };
+    f.text = () => { const v = inp.value.trim(); return v === '' ? '' : v + (unit ? ' ' + unit : ''); };
+    return f;
+  }
+
+  // ---------- SLIDER ----------
+  if (type === 'slider') {
+    const min = _qfNum(spec.min, 0);
+    let max = _qfNum(spec.max, 10);
+    if (max <= min) max = min + 10;
+    const stepRaw = _qfNum(spec.step, 1);
+    const step = stepRaw > 0 ? stepRaw : 1;
+    root.innerHTML =
+      '<div class="qf-slider-head"><span class="qf-slider-val unset">Drag to set</span>' +
+      '<button type="button" class="qf-clear" style="display:none">Clear</button></div>' +
+      '<input type="range" class="qf-slider unset">' +
+      '<div class="qf-slider-scale"><span>' + min + '</span><span>' + max + '</span></div>';
+    const inp = root.querySelector('input');
+    const val = root.querySelector('.qf-slider-val');
+    const clr = root.querySelector('.qf-clear');
+    inp.min = min; inp.max = max; inp.step = step; inp.value = min;
+    let raw = '';
+    const fmt = v => v + (unit ? ' ' + unit : ' / ' + max);
+    const show = () => {
+      if (raw === '') {
+        val.textContent = 'Drag to set'; val.classList.add('unset'); inp.classList.add('unset'); clr.style.display = 'none';
+      } else {
+        val.textContent = fmt(raw); val.classList.remove('unset'); inp.classList.remove('unset'); clr.style.display = '';
+      }
+    };
+    const mark = () => { raw = inp.value; show(); onChange(); };
+    inp.addEventListener('input', mark);
+    inp.addEventListener('change', mark);
+    inp.addEventListener('pointerup', mark);   // a plain tap on the thumb also counts as "set"
+    clr.addEventListener('click', () => { raw = ''; inp.value = min; show(); onChange(); });
+    f.get = () => raw;
+    f.set = r => {
+      if (r === '' || r === null || r === undefined || isNaN(parseFloat(r))) { raw = ''; inp.value = min; }
+      else { inp.value = r; raw = inp.value; }
+      show();
+    };
+    f.text = () => raw === '' ? '' : fmt(raw);
+    show();
+    return f;
+  }
+
+  // ---------- CHOICE / MULTI / YES-NO ----------
+  if (type === 'choice' || type === 'multi' || type === 'yesno') {
+    const options = (type === 'yesno') ? ['Yes', 'No'] : (spec.options || []).map(String).filter(o => o.trim());
+    const multi = type === 'multi';
+    root.className = 'qf-chips';
+    let sel = multi ? [] : '';
+    const chips = options.map(o => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'qf-chip'; b.textContent = o;
+      root.appendChild(b);
+      return b;
+    });
+    const paint = () => chips.forEach((b, i) => b.classList.toggle('on', multi ? sel.includes(options[i]) : sel === options[i]));
+    chips.forEach((b, i) => b.addEventListener('click', () => {
+      const o = options[i];
+      if (multi) sel = sel.includes(o) ? sel.filter(x => x !== o) : sel.concat(o);
+      else sel = (sel === o) ? '' : o;     // tap the selected one again to un-select
+      paint(); onChange();
+    }));
+    f.get = () => multi ? sel.slice() : sel;
+    f.set = r => {
+      if (multi) {
+        const arr = Array.isArray(r) ? r : (typeof r === 'string' && r ? r.split(', ') : []);
+        sel = arr.filter(x => options.includes(x));
+      } else {
+        sel = (typeof r === 'string' && options.includes(r)) ? r : '';
+      }
+      paint();
+    };
+    f.text = () => multi ? options.filter(o => sel.includes(o)).join(', ') : sel;
+    return f;
+  }
+
+  // ---------- TEXT ----------
+  const ta = document.createElement('textarea');
+  if (opts.textId) ta.id = opts.textId;
+  ta.placeholder = opts.placeholder || 'Write your answer here…';
+  ta.style.cssText = 'min-height:' + (opts.textHeight || 90) + 'px;width:100%;';
+  ta.addEventListener('input', () => onChange());
+  root.appendChild(ta);
+  f.get = () => ta.value;
+  f.set = r => { ta.value = (typeof r === 'string') ? r : ''; };
+  f.text = () => ta.value.trim();
+  f.focus = () => ta.focus();
+  return f;
+}
+
+// One question = one widget (or several, if it has sub-questions)
+function buildQuestionWidget(qo, i, onChange) {
+  const subs = Array.isArray(qo.subs) ? qo.subs : [];
+  if (subs.length === 0) {
+    return buildQField(qo, { onChange: onChange, textId: 'cq-ans-' + i, textHeight: (state.settings.cqHeight || 90) });
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'qf-wrap';
+  const fields = subs.map((s, j) => {
+    const box = document.createElement('div');
+    box.className = 'qf-sub';
+    const lab = document.createElement('span');
+    lab.className = 'qf-label';
+    lab.textContent = s.label || ('Part ' + (j + 1));
+    box.appendChild(lab);
+    const fld = buildQField(s, { onChange: onChange, textId: 'cqs-' + i + '-' + j, textHeight: 60 });
+    box.appendChild(fld.el);
+    wrap.appendChild(box);
+    return fld;
+  });
+  return {
+    el: wrap,
+    get: () => fields.map(x => x.get()),
+    set: r => { if (Array.isArray(r)) fields.forEach((x, j) => x.set(r[j])); },
+    text: () => subs.map((s, j) => {
+      const t = fields[j].text();
+      return t ? (String(s.label || '').replace(/[:：]\s*$/, '') + ': ' + t) : '';
+    }).filter(Boolean).join(' | '),
+    focus: function () {}
+  };
+}
+
+function cqGetText(i) { return cqFields[i] ? cqFields[i].text() : ''; }
+function cqGetRaw(i)  { return cqFields[i] ? cqFields[i].get() : ''; }
+function cqSetRaw(i, r) { if (cqFields[i]) cqFields[i].set(r); }
+
 let cqTimers = {};
 
 function renderCustomQuestionsForm() {
@@ -3121,6 +3370,7 @@ function renderCustomQuestionsForm() {
     // Stop old timers
     Object.values(cqTimers).forEach(t => { if (t.interval) clearInterval(t.interval); });
     cqTimers = {};
+    cqFields = {};
     return;
   }
   if (emptyMsg) emptyMsg.style.display = 'none';
@@ -3132,8 +3382,10 @@ function renderCustomQuestionsForm() {
 
   const isOneByOne = !!state.settings.qmodeOneByOne;
 
-  // Always create all textareas (hidden) so answers are preserved
+  // Always create all fields (hidden in one-by-one mode) so answers are preserved
+  cqFields = {};
   qs.forEach((q, i) => {
+    const qo = qObj(q);
     cqTimers[i] = { seconds: 0, interval: null };
     const div = document.createElement('div');
     div.className = 'q-session-card';
@@ -3142,21 +3394,19 @@ function renderCustomQuestionsForm() {
     div.innerHTML = `
       <div class="q-session-header">
         <div class="q-number">${i + 1}</div>
-        <div class="q-text">${q}</div>
+        <div class="q-text">${_qfEsc(qo.text)}</div>
       </div>
       <div class="q-timer-badge" id="cq-badge-${i}" style="margin-bottom:8px;">
         <div class="q-timer-dot"></div>
         <span id="cq-time-${i}">00:00</span>
       </div>
-      <textarea
-        id="cq-ans-${i}"
-        placeholder="Yahan apna jawab likhein…"
-        style="min-height:${state.settings.cqHeight||90}px;width:100%;"
-        onfocus="startCQTimer(${i})"
-        onblur="pauseCQTimer(${i})"
-        oninput="scheduleDraftSave()"
-      ></textarea>
+      <div id="cq-field-${i}"></div>
     `;
+    const fld = buildQuestionWidget(qo, i, scheduleDraftSave);
+    cqFields[i] = fld;
+    div.querySelector('#cq-field-' + i).appendChild(fld.el);
+    div.addEventListener('focusin', () => startCQTimer(i));
+    div.addEventListener('focusout', () => pauseCQTimer(i));
     answersDiv.appendChild(div);
   });
 
@@ -3196,9 +3446,9 @@ function cqNav(dir) {
   cards[window._cqCurrentIdx].style.display = 'block';
   updateCQNav(total);
 
-  // Focus textarea
-  const ta = document.getElementById('cq-ans-' + window._cqCurrentIdx);
-  if (ta) setTimeout(() => ta.focus(), 80);
+  // Focus the text box (only text answers; sliders/buttons don't need the keyboard)
+  const fld = cqFields[window._cqCurrentIdx];
+  if (fld && fld.focus) setTimeout(() => fld.focus(), 80);
 }
 
 function updateCQNav(total) {
@@ -3316,7 +3566,7 @@ function renderSettingsCQCats() {
       ? 'background:var(--accent);color:white;border-color:var(--accent);'
       : '';
     btn.innerHTML = `${cat} <span style="font-size:0.72rem;opacity:0.8;">(${qCount})</span>`;
-    btn.onclick = () => { activeCQCat = cat; renderSettingsCQCats(); };
+    btn.onclick = () => { activeCQCat = cat; cqBuilder = null; renderSettingsCQCats(); };
     tabsEl.appendChild(btn);
   });
 
@@ -3347,8 +3597,14 @@ function renderSettingsCQCats() {
         '<button class="btn btn-ghost" style="padding:1px 6px;font-size:0.75rem;line-height:1;" onclick="moveCatCQ(\'' + activeCQCat + '\',' + i + ',-1)" ' + (i===0?'disabled':'') + '>▲</button>' +
         '<button class="btn btn-ghost" style="padding:1px 6px;font-size:0.75rem;line-height:1;" onclick="moveCatCQ(\'' + activeCQCat + '\',' + i + ',1)" ' + (i===qs.length-1?'disabled':'') + '>▼</button>' +
         '</div>' +
-        '<span style="white-space:pre-wrap;word-break:break-word;flex:1;font-size:0.85rem;">' + (i+1) + '. ' + q + '</span>' +
-        '<button class="btn btn-ghost btn-sm" style="flex-shrink:0;" onclick="removeCatCQ(\'' + activeCQCat + '\',' + i + ')">✕</button>';
+        '<div style="flex:1;min-width:0;"><span style="white-space:pre-wrap;word-break:break-word;font-size:0.85rem;">' + (i+1) + '. ' + _qfEsc(qText(q)) + '</span>' +
+        (cqMetaLine(q) ? '<div class="cq-row-meta">' + _qfEsc(cqMetaLine(q)) + '</div>' : '') + '</div>' +
+        '<div class="cq-row-actions">' +
+        '<button class="btn btn-ghost btn-sm" onclick="cqEdit(' + i + ')">✏ Edit</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="cqDuplicate(' + i + ')">⧉ Copy</button>' +
+        ((qObj(q).subs || []).length ? '<button class="btn btn-ghost btn-sm" onclick="cqApplySubsToAll(' + i + ')">⇉ Subs to all</button>' : '') +
+        '<button class="btn btn-ghost btn-sm" onclick="removeCatCQ(\'' + activeCQCat + '\',' + i + ')">✕</button>' +
+        '</div>';
       row.addEventListener('dragstart', function() {
         dragSrcCatIdx = i;
         setTimeout(() => { row.style.opacity = '0.4'; }, 0);
@@ -3375,16 +3631,336 @@ function renderSettingsCQCats() {
     });
   }
 
-  // Add input
-  const addRow = document.createElement('div');
-  addRow.className = 'add-inline-wrap';
-  addRow.style.marginTop = '10px';
-  addRow.innerHTML = `
-    <textarea id="new-cat-cq-input" placeholder="Question likhein for ${activeCQCat}… (Enter = naya line)" rows="2" style="min-height:unset;resize:vertical;line-height:1.5;flex:1;"></textarea>
-    <button class="btn btn-primary btn-sm" style="align-self:flex-end;" onclick="addCatCQ('${activeCQCat}')">+ Add</button>
-  `;
-  panelDiv.appendChild(addRow);
+  cqRenderBuilder(panelDiv);
   panelEl.appendChild(panelDiv);
+}
+
+// =====================================
+//  QUESTION BUILDER (Settings)
+// =====================================
+let cqBuilder = null;   // { editIdx: number|null, q: builder-state }
+let cqPreviewEl = null; // preview box of the builder currently on screen
+
+function cqNewBQ()   { return { text: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', subs: [] }; }
+function cqNewBSub() { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '' }; }
+
+// saved question -> builder state
+function cqToBuilder(q) {
+  const o = qObj(q);
+  const base = s => ({
+    type: s.type || 'text',
+    unit: s.unit || '',
+    min:  s.min  == null ? '' : String(s.min),
+    max:  s.max  == null ? '' : String(s.max),
+    step: s.step == null ? '' : String(s.step),
+    optionsText: (s.options || []).join('\n')
+  });
+  return Object.assign({ text: o.text || '' }, base(o), {
+    subs: (o.subs || []).map(s => Object.assign({ label: s.label || '' }, base(s)))
+  });
+}
+
+// builder state -> clean saved spec (or an error message)
+function cqCleanField(s, isSub) {
+  const type = s.type || 'text';
+  const o = { type: type };
+  if (isSub) {
+    const label = (s.label || '').trim();
+    if (!label) return { err: 'Give every sub-question a name.' };
+    o.label = label;
+  }
+  if (type === 'number' || type === 'slider') {
+    const unit = (s.unit || '').trim();
+    if (unit) o.unit = unit;
+    ['min', 'max', 'step'].forEach(k => { const v = parseFloat(s[k]); if (!isNaN(v)) o[k] = v; });
+    if (type === 'slider') {
+      if (o.min === undefined) o.min = 0;
+      if (o.max === undefined) o.max = 10;
+      if (o.step === undefined) o.step = 1;
+    }
+    if (o.min !== undefined && o.max !== undefined && o.min >= o.max) return { err: 'Min must be smaller than max.' };
+    if (o.step !== undefined && !(o.step > 0)) return { err: 'Step must be greater than 0.' };
+  }
+  if (type === 'choice' || type === 'multi') {
+    const options = (s.optionsText || '').split('\n').map(x => x.trim()).filter(Boolean);
+    if (options.length < 2) return { err: 'Add at least 2 options (one per line).' };
+    o.options = options;
+  }
+  return { spec: o };
+}
+
+function cqBuildFinal(bq) {
+  const text = (bq.text || '').trim();
+  if (!text) return { err: 'Write the question first.' };
+  if (bq.subs.length) {
+    const subs = [];
+    for (const s of bq.subs) {
+      const r = cqCleanField(s, true);
+      if (r.err) return r;
+      subs.push(r.spec);
+    }
+    return { q: { text: text, type: 'text', subs: subs } };
+  }
+  const r = cqCleanField(bq, false);
+  if (r.err) return r;
+  if (r.spec.type === 'text') return { q: text };          // plain text question stays a plain string
+  return { q: Object.assign({ text: text }, r.spec) };
+}
+
+// small grey line shown under a question in the settings list
+function cqMetaLine(q) {
+  const o = qObj(q);
+  let m = '';
+  if (o.subs && o.subs.length) {
+    m = o.subs.length + ' sub-question' + (o.subs.length > 1 ? 's' : '') + ': ' +
+        o.subs.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')').join(', ');
+  } else {
+    const t = o.type || 'text';
+    if (t === 'text') return '';
+    m = cqTypeLabel(t);
+    if (t === 'slider' || t === 'number') {
+      if (o.min !== undefined || o.max !== undefined) m += ' ' + (o.min !== undefined ? o.min : '') + '–' + (o.max !== undefined ? o.max : '');
+      if (o.unit) m += ' ' + o.unit;
+    }
+    if (t === 'choice' || t === 'multi') m += ': ' + (o.options || []).join(', ');
+  }
+  return m.length > 160 ? m.slice(0, 157) + '…' : m;
+}
+
+function cqRefreshForm() {
+  if (document.getElementById('entry-category')?.value === activeCQCat) renderCustomQuestionsForm();
+}
+
+function cqEdit(i) {
+  const qs = state.settings.categoryQuestions?.[activeCQCat];
+  if (!qs || qs[i] === undefined) return;
+  cqBuilder = { editIdx: i, q: cqToBuilder(qs[i]) };
+  renderSettingsCQCats();
+  setTimeout(() => document.getElementById('qb-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+}
+
+function cqDuplicate(i) {
+  const qs = state.settings.categoryQuestions?.[activeCQCat];
+  if (!qs || qs[i] === undefined) return;
+  const copy = JSON.parse(JSON.stringify(qObj(qs[i])));
+  copy.text = copy.text + ' (copy)';
+  qs.splice(i + 1, 0, (typeof qs[i] === 'string') ? copy.text : copy);
+  saveState();
+  cqRefreshForm();
+  cqEdit(i + 1);       // open it straight away so you can rename it
+}
+
+function cqApplySubsToAll(i) {
+  const qs = state.settings.categoryQuestions?.[activeCQCat];
+  if (!qs || qs[i] === undefined) return;
+  const src = qObj(qs[i]);
+  if (!src.subs || !src.subs.length) return;
+  if (!confirm('Copy these sub-questions to ALL other questions in "' + activeCQCat + '"?\nTheir own answer types will be replaced.')) return;
+  qs.forEach((q, j) => {
+    if (j === i) return;
+    const o = JSON.parse(JSON.stringify(qObj(q)));
+    o.type = 'text';
+    o.subs = JSON.parse(JSON.stringify(src.subs));
+    qs[j] = o;
+  });
+  saveState(); renderSettingsCQCats(); cqRefreshForm();
+  showToast('✅ Sub-questions copied to all questions');
+}
+
+function cqBuilderSave() {
+  if (!cqBuilder || !activeCQCat) return;
+  const r = cqBuildFinal(cqBuilder.q);
+  if (r.err) { showToast('⚠️ ' + r.err); return; }
+  if (!state.settings.categoryQuestions) state.settings.categoryQuestions = {};
+  if (!state.settings.categoryQuestions[activeCQCat]) state.settings.categoryQuestions[activeCQCat] = [];
+  const qs = state.settings.categoryQuestions[activeCQCat];
+  const newText = qText(r.q);
+  if (qs.some((q, j) => j !== cqBuilder.editIdx && qText(q) === newText)) {
+    showToast('⚠️ Another question in this category has the exact same text. Change it a little.');
+    return;
+  }
+  if (cqBuilder.editIdx !== null && cqBuilder.editIdx < qs.length) {
+    qs[cqBuilder.editIdx] = r.q;
+    showToast('✅ Question updated!');
+  } else {
+    qs.push(r.q);
+    showToast('✅ Question added to "' + activeCQCat + '"!');
+  }
+  cqBuilder = null;
+  saveState(); renderSettingsCQCats(); cqRefreshForm();
+}
+
+function cqBuilderCancel() { cqBuilder = null; renderSettingsCQCats(); }
+
+function cqPreview() {
+  const el = cqPreviewEl;
+  if (!el || !cqBuilder) return;
+  el.innerHTML = '';
+  const r = cqBuildFinal(cqBuilder.q);
+  if (r.err) { el.innerHTML = '<span class="qb-hint">' + _qfEsc(r.err) + '</span>'; return; }
+  const qo = qObj(r.q);
+  const h = document.createElement('div');
+  h.className = 'q-text';
+  h.style.marginBottom = '10px';
+  h.textContent = qo.text;
+  el.appendChild(h);
+  el.appendChild(buildQuestionWidget(qo, 'pv', function () {}).el);
+}
+
+// type dropdown + the settings that belong to that type
+function cqTypeRow(spec, labelTxt) {
+  const wrap = document.createElement('div');
+  const lab = document.createElement('label');
+  lab.className = 'qb-lab';
+  lab.textContent = labelTxt;
+  const sel = document.createElement('select');
+  CQ_TYPES.forEach(t => {
+    const o = document.createElement('option');
+    o.value = t.v; o.textContent = t.label;
+    sel.appendChild(o);
+  });
+  sel.value = spec.type || 'text';
+  sel.addEventListener('change', () => { spec.type = sel.value; renderSettingsCQCats(); });
+  wrap.appendChild(lab);
+  wrap.appendChild(sel);
+  wrap.appendChild(cqCfgEl(spec));
+  return wrap;
+}
+
+function cqCfgEl(spec) {
+  const wrap = document.createElement('div');
+  wrap.className = 'qb-cfg';
+  const t = spec.type;
+  const field = (key, label, ph) => {
+    const d = document.createElement('div');
+    d.innerHTML = '<label class="qb-lab2">' + label + '</label>';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = ph || '';
+    inp.value = spec[key] || '';
+    inp.addEventListener('input', () => { spec[key] = inp.value; cqPreview(); });
+    d.appendChild(inp);
+    return d;
+  };
+  if (t === 'number' || t === 'slider') {
+    const grid = document.createElement('div');
+    grid.className = 'qb-grid';
+    grid.appendChild(field('min', 'Min', t === 'slider' ? '0' : 'optional'));
+    grid.appendChild(field('max', 'Max', t === 'slider' ? '10' : 'optional'));
+    grid.appendChild(field('step', t === 'slider' ? 'Step' : '+/− step', '1'));
+    grid.appendChild(field('unit', 'Unit', 'hrs, %, Qs…'));
+    wrap.appendChild(grid);
+  } else if (t === 'choice' || t === 'multi') {
+    const d = document.createElement('div');
+    d.innerHTML = '<label class="qb-lab2">Options (one per line)</label>';
+    const ta = document.createElement('textarea');
+    ta.rows = 4;
+    ta.style.cssText = 'min-height:unset;line-height:1.5;';
+    ta.placeholder = 'Low\nMedium\nHigh';
+    ta.value = spec.optionsText || '';
+    ta.addEventListener('input', () => { spec.optionsText = ta.value; cqPreview(); });
+    d.appendChild(ta);
+    wrap.appendChild(d);
+  } else if (t === 'yesno') {
+    wrap.innerHTML = '<span class="qb-hint">Shows two buttons: Yes / No.</span>';
+  }
+  return wrap;
+}
+
+function cqRenderBuilder(parent) {
+  if (!cqBuilder) cqBuilder = { editIdx: null, q: cqNewBQ() };
+  const b = cqBuilder, q = b.q;
+  const editing = b.editIdx !== null;
+  const box = document.createElement('div');
+  box.id = 'qb-box';
+  box.className = 'qb-box';
+  box.innerHTML = '<div class="qb-title">' + (editing ? '✏️ Edit question #' + (b.editIdx + 1) : '➕ Add a question') + '</div>' +
+                  '<label class="qb-lab" style="margin-top:6px;">Question</label>';
+
+  const ta = document.createElement('textarea');
+  ta.rows = 2;
+  ta.placeholder = 'Type the question… (Enter = new line)';
+  ta.style.cssText = 'min-height:unset;resize:vertical;line-height:1.5;';
+  ta.value = q.text;
+  ta.addEventListener('input', () => { q.text = ta.value; cqPreview(); });
+  box.appendChild(ta);
+
+  if (q.subs.length === 0) {
+    box.appendChild(cqTypeRow(q, 'Answer type'));
+  } else {
+    const note = document.createElement('div');
+    note.className = 'qb-hint';
+    note.style.marginTop = '10px';
+    note.textContent = 'This question has sub-questions, so each sub-question has its own answer type.';
+    box.appendChild(note);
+  }
+
+  const sec = document.createElement('div');
+  sec.className = 'qb-sec';
+  sec.innerHTML = 'Sub-questions <span>(optional: several fields inside this one question)</span>';
+  box.appendChild(sec);
+
+  q.subs.forEach((s, j) => {
+    const card = document.createElement('div');
+    card.className = 'qb-sub';
+    const head = document.createElement('div');
+    head.className = 'qb-sub-head';
+    const nm = document.createElement('input');
+    nm.type = 'text';
+    nm.placeholder = 'Sub-question name, e.g. Focus hours';
+    nm.value = s.label;
+    nm.addEventListener('input', () => { s.label = nm.value; cqPreview(); });
+    head.appendChild(nm);
+    const mkBtn = (txt, fn, dis) => {
+      const bt = document.createElement('button');
+      bt.type = 'button'; bt.className = 'btn btn-ghost btn-sm'; bt.textContent = txt;
+      if (dis) bt.disabled = true;
+      bt.addEventListener('click', fn);
+      return bt;
+    };
+    head.appendChild(mkBtn('▲', () => { [q.subs[j - 1], q.subs[j]] = [q.subs[j], q.subs[j - 1]]; renderSettingsCQCats(); }, j === 0));
+    head.appendChild(mkBtn('▼', () => { [q.subs[j + 1], q.subs[j]] = [q.subs[j], q.subs[j + 1]]; renderSettingsCQCats(); }, j === q.subs.length - 1));
+    head.appendChild(mkBtn('✕', () => { q.subs.splice(j, 1); renderSettingsCQCats(); }));
+    card.appendChild(head);
+    card.appendChild(cqTypeRow(s, 'Answer type'));
+    box.appendChild(card);
+  });
+
+  const addSub = document.createElement('button');
+  addSub.type = 'button';
+  addSub.className = 'btn btn-outline btn-sm';
+  addSub.textContent = '+ Add sub-question';
+  addSub.addEventListener('click', () => { q.subs.push(cqNewBSub()); renderSettingsCQCats(); });
+  box.appendChild(addSub);
+
+  const pv = document.createElement('div');
+  pv.className = 'qb-sec';
+  pv.textContent = 'Preview';
+  box.appendChild(pv);
+  const pvBox = document.createElement('div');
+  pvBox.id = 'qb-preview';
+  pvBox.className = 'qb-preview';
+  box.appendChild(pvBox);
+  cqPreviewEl = pvBox;
+
+  const act = document.createElement('div');
+  act.className = 'qb-actions';
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn btn-primary';
+  save.textContent = editing ? 'Save changes' : '+ Add question';
+  save.addEventListener('click', cqBuilderSave);
+  act.appendChild(save);
+  if (editing) {
+    const cn = document.createElement('button');
+    cn.type = 'button'; cn.className = 'btn btn-outline'; cn.textContent = 'Cancel';
+    cn.addEventListener('click', cqBuilderCancel);
+    act.appendChild(cn);
+  }
+  box.appendChild(act);
+
+  parent.appendChild(box);
+  cqPreview();
 }
 
 function addCatCQ(cat) {
@@ -3523,9 +4099,9 @@ function saveEntry() {
     activeQs = state.settings.customQuestions || [];
   }
   activeQs.forEach((q, i) => {
-    const el = document.getElementById('cq-ans-' + i);
-    cqAnswers[q] = el ? el.value.trim() : '';
-    cqTimes[q]   = cqTimers[i] ? cqTimers[i].seconds : 0;
+    const key = qText(q);
+    cqAnswers[key] = cqGetText(i);
+    cqTimes[key]   = cqTimers[i] ? cqTimers[i].seconds : 0;
   });
 
   // Main text from the text area (not from Q&A - those are stored separately in cqAnswers)
