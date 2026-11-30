@@ -2496,6 +2496,7 @@ async function _saveDraftForCat(cat) {
     cqAnswers,
     cqSeconds,
     cqRaw,
+    cqIdx    : _cqGetIdx(),
     savedAt  : Date.now()
   };
 
@@ -2582,6 +2583,7 @@ function _buildDraftObject() {
     cqAnswers,
     cqSeconds,
     cqRaw,
+    cqIdx    : _cqGetIdx(),
     savedAt  : Date.now()
   };
 }
@@ -2723,6 +2725,8 @@ function _restoreCQFromDraft(draft) {
       if (badge) badge.classList.add('done');
     }
   });
+  // One by One mode: jis question par band kiya tha wahi kholo
+  if (typeof draft.cqIdx === 'number') _cqSetIdx(draft.cqIdx);
 }
 
 // Purana loadDraftFromFlask — ab kaam nahi aata, backward compat ke liye rakha
@@ -3426,6 +3430,22 @@ function renderCustomQuestionsForm() {
   }
 }
 
+// Current question index (One by One mode). All-at-once mode me 0.
+function _cqGetIdx() {
+  return (state.settings.qmodeOneByOne && document.getElementById('cq-nav-bar')) ? (window._cqCurrentIdx || 0) : 0;
+}
+
+// Kisi bhi question par seedha jao (focus/keyboard nahi kholta)
+function _cqSetIdx(idx) {
+  if (!state.settings.qmodeOneByOne) return;
+  const cards = document.querySelectorAll('#cq-answers .q-session-card');
+  if (!cards.length || !document.getElementById('cq-nav-bar')) return;
+  idx = Math.max(0, Math.min(cards.length - 1, parseInt(idx) || 0));
+  cards.forEach((c, i) => { c.style.display = (i === idx) ? 'block' : 'none'; });
+  window._cqCurrentIdx = idx;
+  updateCQNav(cards.length);
+}
+
 function cqNav(dir) {
   const answersDiv = document.getElementById('cq-answers');
   if (!answersDiv) return;
@@ -3445,6 +3465,9 @@ function cqNav(dir) {
   // Show new
   cards[window._cqCurrentIdx].style.display = 'block';
   updateCQNav(total);
+
+  // Position turant draft me save karo taaki app band hone par bhi yaad rahe
+  _saveDraftForCat(_currentCat());
 
   // Focus the text box (only text answers; sliders/buttons don't need the keyboard)
   const fld = cqFields[window._cqCurrentIdx];
@@ -4961,11 +4984,19 @@ function applyQuestionMode() {
   if (label) label.textContent = isOneByOne ? "📋 Prev/Next Mode" : "📄 Line Mode";
 }
 
-function toggleQuestionMode() {
+async function toggleQuestionMode() {
+  // Mode badalne se pehle current answers + question position draft me save karo
+  const cat = _currentCat();
+  await _saveDraftForCat(cat);
+  const savedDraft = _ldGet(_draftCatKey(cat));
+
   state.settings.qmodeOneByOne = !state.settings.qmodeOneByOne;
   saveState();
   applyQuestionMode();
   renderCustomQuestionsForm();
+
+  // Form naya render hua hai (khali) — draft wapas bhar do taaki autosave usse overwrite na kare
+  if (savedDraft) _restoreCQFromDraft(savedDraft);
   showToast(state.settings.qmodeOneByOne ? "📋 One by One mode ON!" : "📄 All questions mode ON!");
 }
 
