@@ -2438,6 +2438,31 @@ async function _doFlaskSave() {
   }
 }
 
+// Purani (alphabetical sort ho chuki) entries ka order category ke question order se theek karo.
+// Jo keys category ke questions me nahi milti wo apne relative order me end me rehti hain.
+function _fixEntryAnswerOrder(entries) {
+  let changed = false;
+  const cqMap = (state.settings && state.settings.categoryQuestions) || {};
+  (entries || []).forEach(e => {
+    const qs = e && cqMap[e.category];
+    if (!qs || !qs.length) return;
+    const order = qs.map(q => qText(q));
+    ['cqAnswers', 'cqTimes'].forEach(field => {
+      const obj = e[field];
+      if (!obj || typeof obj !== 'object') return;
+      const keys = Object.keys(obj);
+      const rank = k => { const i = order.indexOf(k); return i === -1 ? order.length : i; };
+      const sorted = keys.map((k, i) => ({ k, i })).sort((a, b) => (rank(a.k) - rank(b.k)) || (a.i - b.i)).map(x => x.k);
+      if (sorted.every((k, i) => k === keys[i])) return;
+      const fixed = {};
+      sorted.forEach(k => { fixed[k] = obj[k]; });
+      e[field] = fixed;
+      changed = true;
+    });
+  });
+  return changed;
+}
+
 function _answeredCount(e) {
   return Object.values((e && e.cqAnswers) || {}).filter(a => a && String(a).trim()).length;
 }
@@ -2485,7 +2510,9 @@ async function loadStateFromFlask() {
       if (Array.isArray(_legacyLocal.entries) && _mergeLegacyEntries(state.entries, _legacyLocal.entries)) needSave = true;
       if (_legacyLocal.settings && !sd.settings) { state.settings = { ...state.settings, ..._legacyLocal.settings }; needSave = true; }
     }
+    if (_fixEntryAnswerOrder(state.entries)) needSave = true;
     _serverLoaded = true;
+    if (needSave && !_legacyLocal) await flaskSaveState();   // theek hua order file me bhi likh do
     if (_legacyLocal) {
       if (needSave) await flaskSaveState();
       try {

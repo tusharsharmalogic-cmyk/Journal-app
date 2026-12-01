@@ -5,6 +5,13 @@ from datetime import datetime
 
 app = Flask(__name__, static_folder='.')
 CORS(app)
+# Flask jsonify by default dict keys ko alphabetical sort kar deta hai — isse cqAnswers ke questions ka order
+# badal jata tha (5:30 AM, 7:30 AM, 8:00 AM neeche chale jate the). Order jaisa save hua waisa hi rakho.
+try:
+    app.json.sort_keys = False          # Flask >= 2.2
+except Exception:
+    pass
+app.config['JSON_SORT_KEYS'] = False    # purane Flask ke liye
 
 # ============================================================
 #  ON-DEMAND MODE — idle hone par server khud band ho jayega
