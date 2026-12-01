@@ -2374,33 +2374,91 @@ async function runDriveUpload(entries) {
   setTimeout(() => { wrap.style.display = 'none'; }, 3000);
 }
 
-function saveState() {
-  localStorage.setItem('journal_data', JSON.stringify(state));
-  // Flask server pe bhi save karo (device storage)
-  flaskSaveState();
+// =====================================
+//  STATE STORAGE — sirf Flask server (entries.json / settings.json)
+//  localStorage me entries/settings ab save NAHI hote (purani 'journal_data' copy sirf ek baar migrate hoti hai).
+// =====================================
+let _serverLoaded = false;      // server se data load hone ke baad hi save allowed
+let _legacyLocal = null;        // purani localStorage copy (one-time migration ke liye)
+let _saveChain = Promise.resolve(true);
+let _saveRetryTimer = null;
+
+function _sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function _setLoadBanner(msg) {
+  let el = document.getElementById('server-load-banner');
+  if (!msg) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'server-load-banner';
+    el.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9999;background:var(--surface,#fff);color:var(--text,#222);border:1.5px solid var(--accent,#7a5af8);border-radius:12px;padding:8px 16px;font-size:0.82rem;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:92vw;text-align:center;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
 }
 
-async function flaskSaveState() {
+// Save ko promise (true/false) milta hai. Server load hone se pehle save block (khali list se entries.json overwrite na ho).
+function saveState() {
+  if (!_serverLoaded) {
+    if (typeof showToast === 'function') showToast('⏳ Server se data load ho raha hai — thodi der baad try karo');
+    return Promise.resolve(false);
+  }
+  return flaskSaveState();
+}
+
+// Saves ek ke baad ek (order me) chalte hain, taaki purana snapshot naye ko overwrite na kare
+function flaskSaveState() {
+  _saveChain = _saveChain.then(_doFlaskSave, _doFlaskSave);
+  return _saveChain;
+}
+
+async function _doFlaskSave() {
   try {
-    // Entries save karo
-    await fetch(`${FLASK_API}/entries`, {
+    const r1 = await fetch(`${FLASK_API}/entries`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ entries: state.entries })
     });
-    // Settings (categories, moods, questions, eras, theme etc.) save karo
-    await fetch(`${FLASK_API}/settings`, {
+    if (!r1.ok) throw new Error('entries save status ' + r1.status);
+    const r2 = await fetch(`${FLASK_API}/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ settings: state.settings })
     });
+    if (!r2.ok) throw new Error('settings save status ' + r2.status);
     // Server abhi zinda hai, to pending drafts bhi device par flush kar do
     flushDrafts();
-  } catch(e) {
-    // Server nahi mila — sirf localStorage pe hai, koi baat nahi
+    return true;
+  } catch (e) {
+    if (!_saveRetryTimer) {
+      if (typeof showToast === 'function') showToast('⚠️ Server par save nahi hua — dobara try kar raha hu…');
+      _saveRetryTimer = setTimeout(() => { _saveRetryTimer = null; flaskSaveState(); }, 5000);
+    }
+    return false;
   }
 }
 
+function _answeredCount(e) {
+  return Object.values((e && e.cqAnswers) || {}).filter(a => a && String(a).trim()).length;
+}
+
+// Purani localStorage copy ko server ki copy me jodo: jo entry server me nahi hai wo add, aur same id me jiske zyada answers hain wo rakho
+function _mergeLegacyEntries(serverList, legacyList) {
+  let changed = false, added = false;
+  const byId = new Map(serverList.map(e => [e.id, e]));
+  legacyList.forEach(le => {
+    if (!le || !le.id) return;
+    const se = byId.get(le.id);
+    if (!se) { serverList.push(le); changed = added = true; }
+    else if (_answeredCount(le) > _answeredCount(se)) {
+      serverList[serverList.indexOf(se)] = le; changed = true;
+    }
+  });
+  if (added) serverList.sort((a, b) => (Date.parse(b.date) || b.created || 0) - (Date.parse(a.date) || a.created || 0));
+  return changed;
+}
+
+// true = server se data aa gaya (khali ho tab bhi). false = load nahi hua, save block rahega.
 async function loadStateFromFlask() {
   try {
     const [eRes, sRes, erasRes] = await Promise.all([
@@ -2408,43 +2466,46 @@ async function loadStateFromFlask() {
       fetch(`${FLASK_API}/settings`),
       fetch(`${FLASK_API}/eras`)
     ]);
-    if (eRes.ok) {
-      const ed = await eRes.json();
-      if (ed.entries && ed.entries.length > 0) {
-        state.entries = ed.entries;
-      }
-    }
-    if (sRes.ok) {
-      const sd = await sRes.json();
-      if (sd.settings) {
-        state.settings = { ...state.settings, ...sd.settings };
-      }
-    }
+    if (!eRes.ok || !sRes.ok) return false;   // server error — khali state se kuch overwrite nahi karna
+
+    const ed = await eRes.json();
+    const sd = await sRes.json();
+    state.entries = Array.isArray(ed.entries) ? ed.entries : [];
+    if (sd.settings) state.settings = { ...state.settings, ...sd.settings };
+
     // Eras alag file se load karo (agar settings mein nahi hain)
     if (erasRes.ok) {
-      const ed = await erasRes.json();
-      if (ed.eras && ed.eras.length > 0) {
-        state.settings.eras = ed.eras;
-      }
+      const erd = await erasRes.json();
+      if (erd.eras && erd.eras.length > 0) state.settings.eras = erd.eras;
     }
-    // LocalStorage bhi update karo
-    localStorage.setItem('journal_data', JSON.stringify(state));
-  } catch(e) {
-    // Flask nahi mila — localStorage se hi chalega
+
+    // One-time migration: purani localStorage copy ko merge karo
+    let needSave = false;
+    if (_legacyLocal) {
+      if (Array.isArray(_legacyLocal.entries) && _mergeLegacyEntries(state.entries, _legacyLocal.entries)) needSave = true;
+      if (_legacyLocal.settings && !sd.settings) { state.settings = { ...state.settings, ..._legacyLocal.settings }; needSave = true; }
+    }
+    _serverLoaded = true;
+    if (_legacyLocal) {
+      if (needSave) await flaskSaveState();
+      try {
+        localStorage.setItem('journal_data_premigration_backup', localStorage.getItem('journal_data') || '');
+        localStorage.removeItem('journal_data');
+      } catch (e) {}
+      _legacyLocal = null;
+    }
+    return true;
+  } catch (e) {
+    return false;
   }
 }
 
+// localStorage se ab state load nahi hota — sirf purani copy yaad rakhte hain taaki ek baar server me merge ho sake
 function loadState() {
   try {
     const raw = localStorage.getItem('journal_data');
-    if (raw) {
-      const saved = JSON.parse(raw);
-      state.entries = saved.entries || [];
-      if (saved.settings) {
-        state.settings = { ...state.settings, ...saved.settings };
-      }
-    }
-  } catch(e) {}
+    if (raw) _legacyLocal = JSON.parse(raw);
+  } catch (e) {}
 }
 function genId() { return Date.now().toString(36) + Math.random().toString(36).substr(2,5); }
 
@@ -2884,7 +2945,7 @@ function toggleAnalogClock() {
 }
 
 function init() {
-  loadState(); // pehle localStorage se fast load
+  loadState(); // sirf purani localStorage copy yaad rakhta hai (migration); data server se aata hai
   applyTheme();
   applyFontSize();
   applyCQHeight();
@@ -2911,13 +2972,19 @@ function init() {
 }
 
 async function loadFlaskDataOnStartup() {
-  // Pehle flask se latest data load karo
-  await loadStateFromFlask();
-  // Draft bhi flask se load karo agar localStorage mein nahi
-  // Draft ab KV store se load hota hai — loadDraft() mein
-  // Ab UI refresh karo fresh data ke saath
+  // Entries/settings ab sirf server se aate hain — jab tak load na ho, retry karte raho
+  _setLoadBanner('⏳ Server se data load ho raha hai…');
+  let tries = 0;
+  while (!(await loadStateFromFlask())) {
+    tries++;
+    _setLoadBanner('⚠️ Server connect nahi ho raha (Termux check karo) — retry ' + tries + '…');
+    await _sleep(4000);
+  }
+  _setLoadBanner('');
   applyTheme();
   applyFontSize();
+  applyCQHeight();
+  applyQuestionMode();
   renderMoodGrid('mood-grid');
   renderMoodGrid('edit-mood-grid');
   renderMoodPreview();
@@ -4098,7 +4165,8 @@ function removeEditTag(i) {
 // =====================================
 //  SAVE ENTRY
 // =====================================
-function saveEntry() {
+async function saveEntry() {
+  if (!_serverLoaded) { showToast('⏳ Server se data load ho raha hai — thodi der baad Save karo'); return; }
   const title = document.getElementById('entry-title').value.trim();
   if (!title) {
     document.getElementById('entry-title').focus();
@@ -4150,7 +4218,13 @@ function saveEntry() {
   };
 
   state.entries.unshift(entry);
-  saveState();
+  const saved = await saveState();
+  if (!saved) {
+    // Server par save nahi hui — entry wapas hatao aur form ka data safe rakho
+    state.entries = state.entries.filter(e => e.id !== entry.id);
+    showToast('⚠️ Entry save nahi hui (server connect nahi hua). Form me data safe hai — dobara Save karo.');
+    return;
+  }
 
   if (state.settings.autoSync !== false) {
     // Auto sync ON — modal nahi, upar progress bar dikhao
