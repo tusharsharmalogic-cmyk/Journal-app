@@ -639,6 +639,13 @@
   }
   .qf-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   /* question builder (settings) */
+  .day-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .day-chip { padding:5px 11px; border-radius:999px; border:1.5px solid var(--border); background:var(--surface); color:var(--text2); font-size:0.76rem; font-weight:600; cursor:pointer; user-select:none; font-family:inherit; }
+  .day-chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .day-chip.star.on { background:#e0a21a; border-color:#e0a21a; color:#fff; }
+  .day-chip:disabled { opacity:0.35; cursor:not-allowed; }
+  .sched-box { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:12px; }
+  .sched-lab { font-size:0.72rem; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:0.06em; margin:8px 0 6px; }
   .qb-box { margin-top: 14px; padding: 14px; border: 1.5px dashed var(--border); border-radius: 12px; background: var(--surface); }
   .qb-title { font-size: 0.88rem; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
   .qb-lab { display: block; font-size: 0.7rem; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin: 12px 0 6px; }
@@ -1906,6 +1913,7 @@ let state = {
     showAnalogClock: true,
     customQuestions: [],
     categoryQuestions: {},
+    categorySchedule: {},   // { "Work": { days:[1,2,3], defaultDays:[1] } } — days khali = roz; defaultDays = in dino default category
     categories: ['Personal','Work','Travel','Health','Goals','Gratitude','Dreams','Ideas'],
     moods: ['😄 Happy','😌 Calm','😔 Sad','😤 Angry','😰 Anxious','🥱 Tired','😍 Excited','🤔 Thoughtful','😶 Neutral','🥰 Grateful'],
     fontSize: '0.9rem',
@@ -2562,12 +2570,11 @@ function _currentCat() {
 // Kisi specific category ka draft save karo (DOM se read karke)
 async function _saveDraftForCat(cat) {
   const catKey = _draftCatKey(cat);
-  const cqMap  = state.settings.categoryQuestions || {};
-  const qs     = (cat && cqMap[cat] && cqMap[cat].length > 0)
-    ? cqMap[cat]
-    : (state.settings.customQuestions || []);
+  const qs     = getEntryQuestions(cat);
 
-  const cqAnswers = {}, cqSeconds = {}, cqRaw = {};
+  // Aaj jo questions chhupe hain unke purane draft answers bachaye rakho
+  const _prev = _ldGet(catKey) || {};
+  const cqAnswers = Object.assign({}, _prev.cqAnswers), cqSeconds = Object.assign({}, _prev.cqSeconds), cqRaw = Object.assign({}, _prev.cqRaw);
   qs.forEach((q, i) => {
     const key = qText(q);
     cqAnswers[key] = cqGetText(i);
@@ -2649,12 +2656,11 @@ document.addEventListener('visibilitychange', () => {
 // Current category ka poora draft object banao DOM se
 function _buildDraftObject() {
   const cat = _currentCat();
-  const cqMap = state.settings.categoryQuestions || {};
-  let qs = (cat && cqMap[cat] && cqMap[cat].length > 0)
-    ? cqMap[cat]
-    : (state.settings.customQuestions || []);
+  let qs = getEntryQuestions(cat);
 
-  const cqAnswers = {}, cqSeconds = {}, cqRaw = {};
+  // Aaj jo questions chhupe hain unke purane draft answers bachaye rakho
+  const _prev = _ldGet(_draftCatKey(cat)) || {};
+  const cqAnswers = Object.assign({}, _prev.cqAnswers), cqSeconds = Object.assign({}, _prev.cqSeconds), cqRaw = Object.assign({}, _prev.cqRaw);
   qs.forEach((q, i) => {
     const key = qText(q);
     cqAnswers[key] = cqGetText(i);
@@ -2728,7 +2734,15 @@ async function loadDraft() {
     } catch(e) {}
   }
 
-  // Agar last category mili toh dropdown mein set karo
+  // Last category ka draft tabhi lo jab wo aaj chalu ho aur usme sach me kuch likha ho; warna aaj ki default category
+  if (lastCat && !catActiveOn(lastCat, _todayDow())) lastCat = '';
+  if (lastCat) {
+    const _d0 = await _fetchDraft(lastCat);
+    const _has = _d0 && (_d0.title || _d0.text || Object.values(_d0.cqRaw || _d0.cqAnswers || {}).some(v => v && String(v).trim()));
+    if (!_has) lastCat = '';
+  }
+  if (!lastCat) lastCat = todayDefaultCategory();
+  populateCategorySelect('entry-category');
   if (lastCat) {
     const catEl = document.getElementById('entry-category');
     if (catEl) {
@@ -2792,10 +2806,7 @@ function _applyDraftToUI(draft) {
 // CQ textareas mein draft ke answers bhar do
 function _restoreCQFromDraft(draft) {
   const cat   = _currentCat();
-  const cqMap = state.settings.categoryQuestions || {};
-  const qs    = (cat && cqMap[cat] && cqMap[cat].length > 0)
-    ? cqMap[cat]
-    : (state.settings.customQuestions || []);
+  const qs    = getEntryQuestions(cat);
 
   qs.forEach((q, i) => {
     if (!cqFields[i]) return;
@@ -3066,6 +3077,12 @@ function startClock() {
     const now = new Date();
     const elDt = document.getElementById('entry-datetime');
     if (elDt) elDt.textContent = '📅 ' + now.toLocaleString('en-US', { dateStyle:'medium', timeStyle:'short' });
+    // Raat 12 ke baad din badle to category dropdown + questions refresh
+    if (window._lastDow !== undefined && window._lastDow !== now.getDay()) {
+      window._lastDow = now.getDay();
+      try { populateCategorySelect('entry-category'); renderCustomQuestionsForm(); } catch (e) {}
+    }
+    window._lastDow = now.getDay();
   }
   tick(); setInterval(tick, 1000);
 }
@@ -3151,9 +3168,13 @@ function populateCategorySelect(id) {
   if (!sel) return;
   const val = sel.value;
   sel.innerHTML = '<option value="">Select category…</option>';
+  const _dow = _todayDow();
+  const _def = (id === 'entry-category') ? todayDefaultCategory() : '';
   state.settings.categories.forEach(c => {
+    // New entry form me sirf aaj ki chalu categories; edit/filter me sab. Jo abhi selected hai wo bhi rakho.
+    if (id === 'entry-category' && !catActiveOn(c, _dow) && c !== val) return;
     const opt = document.createElement('option');
-    opt.value = c; opt.textContent = c;
+    opt.value = c; opt.textContent = (c === _def ? '⭐ ' : '') + c;
     sel.appendChild(opt);
   });
   sel.value = val;
@@ -3228,6 +3249,8 @@ function promptAddCategory() {
 }
 
 function removeCategory(i) {
+  const _rm = state.settings.categories[i];
+  if (state.settings.categorySchedule) delete state.settings.categorySchedule[_rm];
   state.settings.categories.splice(i, 1);
   saveState(); renderCategories(); renderSettingsCQCats();
 }
@@ -3253,6 +3276,73 @@ let cqFields = {};   // index -> field widget of the question currently shown in
 function _qfEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+// =====================================
+//  DAY-WISE SCHEDULE (category + question)
+//  days = [0..6] (0=Sun). Khali/missing = roz dikhao.
+// =====================================
+const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function _todayDow() { return new Date().getDay(); }
+function _daysLabel(days) {
+  if (!days || !days.length || days.length === 7) return '';
+  return [...days].sort((a, b) => a - b).map(d => DAY_NAMES[d]).join(', ');
+}
+function _catSched(cat) {
+  const m = state.settings.categorySchedule || {};
+  return m[cat] || { days: [], defaultDays: [] };
+}
+function catActiveOn(cat, dow) {
+  const d = _catSched(cat).days;
+  return !d || !d.length || d.includes(dow);
+}
+function qActiveOn(q, dow) {
+  const d = (q && typeof q === 'object') ? q.days : null;
+  return !d || !d.length || d.includes(dow);
+}
+// Aaj ke din ki default category ('' agar koi set nahi ya wo aaj chalu nahi)
+function todayDefaultCategory() {
+  const dow = _todayDow();
+  const cats = state.settings.categories || [];
+  return cats.find(c => (_catSched(c).defaultDays || []).includes(dow) && catActiveOn(c, dow)) || '';
+}
+// Entry form ke liye aaj ke questions (index inhi pe based hai: cqFields[i], cqTimers[i])
+function getEntryQuestions(cat) {
+  const cqMap = state.settings.categoryQuestions || {};
+  if (cat && cqMap[cat] && cqMap[cat].length > 0) {
+    const dow = _todayDow();
+    return cqMap[cat].filter(q => qActiveOn(q, dow));
+  }
+  return state.settings.customQuestions || [];
+}
+// Settings ke day-chips ke liye: array me day toggle karo
+function _toggleDay(arr, d) {
+  const i = arr.indexOf(d);
+  if (i >= 0) arr.splice(i, 1); else arr.push(d);
+  arr.sort((a, b) => a - b);
+}
+function _ensureSched(cat) {
+  if (!state.settings.categorySchedule) state.settings.categorySchedule = {};
+  if (!state.settings.categorySchedule[cat]) state.settings.categorySchedule[cat] = { days: [], defaultDays: [] };
+  const s = state.settings.categorySchedule[cat];
+  if (!s.days) s.days = [];
+  if (!s.defaultDays) s.defaultDays = [];
+  return s;
+}
+// Entry form me aaj ki default category lagao (draft/questions ke saath)
+async function applyDefaultCategory() {
+  const sel = document.getElementById('entry-category');
+  if (!sel) return;
+  populateCategorySelect('entry-category');
+  const def = todayDefaultCategory();
+  sel.value = def;
+  _prevCat = def;
+  renderCustomQuestionsForm();
+  if (def) {
+    const d = await _fetchDraft(def);
+    if (d && !(d.savedAt && Date.now() - d.savedAt > 7 * 24 * 3600 * 1000)) _applyDraftToUI(d);
+  }
+}
+
 // A question is either a plain string (text answer) or an object {text, type, ..., subs:[...]}
 function qObj(q) { return (q && typeof q === 'object') ? q : { text: String(q == null ? '' : q), type: 'text' }; }
 function qText(q) { return (q && typeof q === 'object') ? String(q.text || '') : String(q == null ? '' : q); }
@@ -3443,21 +3533,26 @@ function renderCustomQuestionsForm() {
   const selectedCat = document.getElementById('entry-category')?.value || '';
   const cqMap = state.settings.categoryQuestions || {};
 
-  // Questions: agar category selected hai aur uski questions hain to woh, warna global customQuestions
+  // Questions: category selected hai to uske aaj ke (day-filter ke baad) questions, warna global customQuestions
   let qs = [];
-  if (selectedCat && cqMap[selectedCat] && cqMap[selectedCat].length > 0) {
-    qs = cqMap[selectedCat];
-  } else if (!selectedCat) {
+  if (selectedCat) {
+    qs = getEntryQuestions(selectedCat);
+  } else {
     // Koi category select nahi — global questions dikhao (legacy)
     qs = state.settings.customQuestions || [];
   }
+  const _hiddenToday = !!(selectedCat && qs.length === 0 && (cqMap[selectedCat] || []).length > 0);
   // agar category select hai but uski koi question nahi — empty show karo
 
   if (!qs || qs.length === 0) {
     answersDiv.innerHTML = '';
     if (emptyMsg) {
       emptyMsg.style.display = 'block';
-      emptyMsg.innerHTML = selectedCat
+      emptyMsg.innerHTML = _hiddenToday
+        ? `<div style="font-size:2rem;margin-bottom:8px;">📅</div>
+           <p style="font-size:0.88rem;color:var(--text2);">"<b>${selectedCat}</b>" ke koi bhi question aaj (${DAY_NAMES[_todayDow()]}) ke liye set nahi hain.</p>
+           <button class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="showPage('settings')">⚙ Settings mein days badlein</button>`
+        : selectedCat
         ? `<div style="font-size:2rem;margin-bottom:8px;">💬</div>
            <p style="font-size:0.88rem;color:var(--text2);">"<b>${selectedCat}</b>" category ke liye koi custom question set nahi hai.</p>
            <button class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="showPage('settings')">⚙ Settings mein add karein</button>`
@@ -3697,6 +3792,59 @@ function renderSettingsCQCats() {
   panelDiv.style.cssText = 'background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;';
   panelDiv.innerHTML = `<div style="font-size:0.82rem;font-weight:700;color:var(--accent);margin-bottom:10px;">📂 ${activeCQCat} — Questions</div>`;
 
+  // 📅 Category ke din + ⭐ default din
+  const sched = _ensureSched(activeCQCat);
+  const sbox = document.createElement('div');
+  sbox.className = 'sched-box';
+  sbox.innerHTML = '<div class="sched-lab" style="margin-top:0;">📅 Ye category in dino dikhao <span style="text-transform:none;font-weight:400;">(kuch select nahi = roz)</span></div>';
+  const row1 = document.createElement('div');
+  row1.className = 'day-chips';
+  DAY_NAMES.forEach((nm, d) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'day-chip' + (sched.days.includes(d) ? ' on' : '');
+    b.textContent = nm;
+    b.addEventListener('click', () => {
+      _toggleDay(sched.days, d);
+      // Agar ye din ab band ho gaya to uska default bhi hata do
+      if (sched.days.length && !sched.days.includes(d)) sched.defaultDays = sched.defaultDays.filter(x => x !== d);
+      saveState(); renderSettingsCQCats(); populateCategorySelect('entry-category');
+    });
+    row1.appendChild(b);
+  });
+  sbox.appendChild(row1);
+  const lab2 = document.createElement('div');
+  lab2.className = 'sched-lab';
+  lab2.innerHTML = '⭐ Default for this day <span style="text-transform:none;font-weight:400;">(Write Entry kholte hi ye category pehle se chuni milegi)</span>';
+  sbox.appendChild(lab2);
+  const row2 = document.createElement('div');
+  row2.className = 'day-chips';
+  DAY_NAMES.forEach((nm, d) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const enabled = !sched.days.length || sched.days.includes(d);
+    const on = (sched.defaultDays || []).includes(d);
+    b.className = 'day-chip star' + (on ? ' on' : '');
+    b.textContent = (on ? '⭐ ' : '') + nm;
+    b.disabled = !enabled;
+    b.addEventListener('click', () => {
+      if (on) {
+        sched.defaultDays = sched.defaultDays.filter(x => x !== d);
+      } else {
+        // Ek din ki sirf ek default category: baki categories se ye din hata do
+        Object.keys(state.settings.categorySchedule).forEach(c => {
+          const o = state.settings.categorySchedule[c];
+          if (o && o.defaultDays) o.defaultDays = o.defaultDays.filter(x => x !== d);
+        });
+        sched.defaultDays.push(d); sched.defaultDays.sort((a, b2) => a - b2);
+      }
+      saveState(); renderSettingsCQCats(); populateCategorySelect('entry-category');
+    });
+    row2.appendChild(b);
+  });
+  sbox.appendChild(row2);
+  panelDiv.appendChild(sbox);
+
   if (qs.length === 0) {
     const emptyP = document.createElement('p');
     emptyP.style.cssText = 'font-size:0.82rem;color:var(--text2);margin-bottom:10px;';
@@ -3758,7 +3906,7 @@ function renderSettingsCQCats() {
 let cqBuilder = null;   // { editIdx: number|null, q: builder-state }
 let cqPreviewEl = null; // preview box of the builder currently on screen
 
-function cqNewBQ()   { return { text: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', subs: [] }; }
+function cqNewBQ()   { return { text: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', subs: [], days: [] }; }
 function cqNewBSub() { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '' }; }
 
 // saved question -> builder state
@@ -3772,7 +3920,7 @@ function cqToBuilder(q) {
     step: s.step == null ? '' : String(s.step),
     optionsText: (s.options || []).join('\n')
   });
-  return Object.assign({ text: o.text || '' }, base(o), {
+  return Object.assign({ text: o.text || '', days: Array.isArray(o.days) ? [...o.days] : [] }, base(o), {
     subs: (o.subs || []).map(s => Object.assign({ label: s.label || '' }, base(s)))
   });
 }
@@ -3816,16 +3964,27 @@ function cqBuildFinal(bq) {
       if (r.err) return r;
       subs.push(r.spec);
     }
-    return { q: { text: text, type: 'text', subs: subs } };
+    const qq = { text: text, type: 'text', subs: subs };
+    if (bq.days && bq.days.length && bq.days.length < 7) qq.days = [...bq.days].sort((a, b) => a - b);
+    return { q: qq };
   }
   const r = cqCleanField(bq, false);
   if (r.err) return r;
-  if (r.spec.type === 'text') return { q: text };          // plain text question stays a plain string
-  return { q: Object.assign({ text: text }, r.spec) };
+  const _days = (bq.days && bq.days.length && bq.days.length < 7) ? [...bq.days].sort((a, b) => a - b) : null;
+  if (r.spec.type === 'text' && !_days) return { q: text };          // plain text question stays a plain string
+  const out = Object.assign({ text: text }, r.spec);
+  if (_days) out.days = _days;
+  return { q: out };
 }
 
 // small grey line shown under a question in the settings list
 function cqMetaLine(q) {
+  const dl = _daysLabel(qObj(q).days);
+  const base = _cqMetaCore(q);
+  const dayPart = dl ? '📅 ' + dl : '';
+  return [base, dayPart].filter(Boolean).join('  ·  ');
+}
+function _cqMetaCore(q) {
   const o = qObj(q);
   let m = '';
   if (o.subs && o.subs.length) {
@@ -4001,6 +4160,24 @@ function cqRenderBuilder(parent) {
   ta.value = q.text;
   ta.addEventListener('input', () => { q.text = ta.value; cqPreview(); });
   box.appendChild(ta);
+
+  // 📅 Kin dino ye question dikhe
+  const dayLab = document.createElement('label');
+  dayLab.className = 'qb-lab';
+  dayLab.textContent = '📅 Show on days (khali = roz)';
+  box.appendChild(dayLab);
+  const dayWrap = document.createElement('div');
+  dayWrap.className = 'day-chips';
+  if (!Array.isArray(q.days)) q.days = [];
+  DAY_NAMES.forEach((nm, d) => {
+    const b2 = document.createElement('button');
+    b2.type = 'button';
+    b2.className = 'day-chip' + (q.days.includes(d) ? ' on' : '');
+    b2.textContent = nm;
+    b2.addEventListener('click', () => { _toggleDay(q.days, d); b2.classList.toggle('on', q.days.includes(d)); });
+    dayWrap.appendChild(b2);
+  });
+  box.appendChild(dayWrap);
 
   if (q.subs.length === 0) {
     box.appendChild(cqTypeRow(q, 'Answer type'));
@@ -4210,12 +4387,7 @@ async function saveEntry() {
   const cqTimes   = {};
   const selectedCat2 = category;
   const cqMap2 = state.settings.categoryQuestions || {};
-  let activeQs = [];
-  if (selectedCat2 && cqMap2[selectedCat2] && cqMap2[selectedCat2].length > 0) {
-    activeQs = cqMap2[selectedCat2];
-  } else {
-    activeQs = state.settings.customQuestions || [];
-  }
+  const activeQs = getEntryQuestions(selectedCat2);
   activeQs.forEach((q, i) => {
     const key = qText(q);
     cqAnswers[key] = cqGetText(i);
@@ -4271,7 +4443,7 @@ function clearEntry() {
   document.getElementById('entry-title').value = '';
   document.getElementById('entry-text').value = '';
   const cat = document.getElementById('entry-category');
-  if (cat) cat.value = '';
+  if (cat) { populateCategorySelect('entry-category'); cat.value = todayDefaultCategory(); _prevCat = cat.value; }
   selectedMood = '';
   newEntryTags = [];
   renderMoodGrid('mood-grid');
