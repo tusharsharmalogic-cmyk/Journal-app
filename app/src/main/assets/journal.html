@@ -487,6 +487,14 @@
     padding-bottom: 10px;
     border-bottom: 1px solid var(--border);
   }
+  .settings-section h3.ss-head {
+    cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+    user-select: none; -webkit-user-select: none;
+  }
+  .settings-section h3.ss-head::after { content: '▾'; color: var(--text2); transition: transform 0.2s; }
+  .settings-section.ss-collapsed h3.ss-head { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+  .settings-section.ss-collapsed h3.ss-head::after { transform: rotate(-90deg); }
+  .settings-section.ss-collapsed > .ss-body { display: none; }
   .setting-row {
     display: flex; align-items: center; justify-content: space-between;
     padding: 10px 0;
@@ -1541,14 +1549,6 @@ if(_lockEnabled())lockOpen('unlock',null);
       <div class="setting-row">
         <div class="setting-info"><h4>Dark Theme</h4><p>Save your theme preference</p></div>
         <button class="btn btn-outline btn-sm" onclick="toggleTheme()">Toggle</button>
-      </div>
-      <div class="setting-row">
-        <div class="setting-info"><h4>Font Size</h4><p>Entry text size</p></div>
-        <select id="font-size-sel" onchange="changeFontSize()" style="width:130px">
-          <option value="0.9rem">Normal</option>
-          <option value="1.05rem">Large</option>
-          <option value="1.18rem">X-Large</option>
-        </select>
       </div>
       <div class="setting-row" style="flex-direction:column;align-items:flex-start;gap:10px;">
         <div class="setting-info">
@@ -7008,6 +7008,28 @@ init();
 window.addEventListener('load', () => {
   updateFlaskStatus();
 });
+</script>
+<script>
+// Settings: har section collapsible, default me sab collapsed
+(function () {
+  function setup() {
+    document.querySelectorAll('#page-settings .settings-section').forEach(sec => {
+      if (sec.dataset.ssInit) return;
+      const h = sec.querySelector(':scope > h3');
+      if (!h) return;
+      sec.dataset.ssInit = '1';
+      const body = document.createElement('div');
+      body.className = 'ss-body';
+      while (h.nextSibling) body.appendChild(h.nextSibling);
+      sec.appendChild(body);
+      h.classList.add('ss-head');
+      sec.classList.add('ss-collapsed');
+      h.addEventListener('click', () => sec.classList.toggle('ss-collapsed'));
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
+  else setup();
+})();
 </script>
 </body>
 </html>
