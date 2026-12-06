@@ -1121,9 +1121,6 @@ if(_lockEnabled())lockOpen('unlock',null);
     <button class="nav-item" onclick="showPage('search')">
       <span class="icon">📖</span><span>Entries</span>
     </button>
-    <button class="nav-item" onclick="showPage('stats')">
-      <span class="icon">📊</span><span>Statistics</span>
-    </button>
     <button class="nav-item" onclick="showPage('braindump')">
       <span class="icon">🧠</span> Thought Capture
     </button>
@@ -1153,7 +1150,6 @@ if(_lockEnabled())lockOpen('unlock',null);
   <button class="bnav-item" onclick="showPage('eras')" id="bnav-eras"><span class="bicon">🗓️</span><span>Eras</span></button>
 
   <button class="bnav-item" onclick="showPage('search')" id="bnav-search"><span class="bicon">📖</span><span>Entries</span></button>
-  <button class="bnav-item" onclick="showPage('stats')" id="bnav-stats"><span class="bicon">📊</span><span>Stats</span></button>
   <button class="bnav-item" onclick="showPage('braindump')" id="bnav-braindump"><span class="bicon">🧠</span><span>Capture</span></button>
   <button class="bnav-item" onclick="showPage('other')" id="bnav-other"><span class="bicon">🗂️</span><span>Other</span></button>
   <button class="bnav-item" onclick="showPage('backup')" id="bnav-backup"><span class="bicon">💾</span><span>Backup</span></button>
@@ -1341,30 +1337,6 @@ if(_lockEnabled())lockOpen('unlock',null);
   </div>
 
   <!-- ======= STATS PAGE ======= -->
-  <div class="page" id="page-stats">
-    <div class="section-header"><h2>Statistics</h2></div>
-    <div class="stats-grid" id="stats-grid"></div>
-    <div class="chart-section">
-      <h3>Mood Distribution</h3>
-      <div class="bar-chart" id="mood-chart"></div>
-    </div>
-    <div class="chart-section">
-      <h3>Top Categories</h3>
-      <div class="bar-chart" id="cat-chart"></div>
-    </div>
-    <div class="chart-section">
-      <h3>Writing Activity (Last 7 days)</h3>
-      <div class="bar-chart" id="activity-chart"></div>
-    </div>
-
-    <!-- Thought Capture Stats -->
-    <div class="chart-section" style="border:1.5px solid var(--accent);background:var(--accent-light);">
-      <h3 style="color:var(--accent2);">🧠 Thought Capture Overview</h3>
-      <div class="stats-grid" id="bd-stats-grid" style="margin-bottom:16px;"></div>
-      <div class="bar-chart" id="bd-cat-chart"></div>
-    </div>
-  </div>
-
   <!-- ======= BACKUP PAGE ======= -->
   <div class="page" id="page-braindump">
     <div class="section-header">
@@ -1441,17 +1413,6 @@ if(_lockEnabled())lockOpen('unlock',null);
   <div class="page" id="page-backup">
     <div class="section-header"><h2>Backup & Restore</h2></div>
 
-    <!-- Last Backup Info -->
-    <div id="last-backup-bar" style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:0.82rem;color:var(--text2);">
-      <span>📅 <b>Last Journal Backup:</b> <span id="last-backup-journal">Never</span></span>
-      <span style="color:var(--border);">|</span>
-      <span>🗓️ <b>Last Eras Backup:</b> <span id="last-backup-eras">Never</span></span>
-      <span style="color:var(--border);">|</span>
-      <span>⚙️ <b>Last Settings Backup:</b> <span id="last-backup-settings">Never</span></span>
-      <span style="color:var(--border);">|</span>
-      <span>🧠 <b>Last Capture Backup:</b> <span id="last-backup-capture">Never</span></span>
-    </div>
-
     <!-- Google Drive Upload Section -->
     <div class="backup-section" style="border:2px solid var(--accent);background:var(--accent-light);">
       <h3 style="color:var(--accent2);">☁️ Google Drive Upload</h3>
@@ -1461,10 +1422,7 @@ if(_lockEnabled())lockOpen('unlock',null);
         <span id="rclone-status" class="flask-status-badge" style="margin-left:0px;"></span>
       </div>
       <div class="backup-options" style="margin-bottom:14px;">
-        <button class="btn btn-primary" onclick="uploadAllToDrive()">☁️ Sab Upload Karo</button>
         <button class="btn btn-outline" onclick="uploadSelectedToDrive()">☁️ Selected Upload Karo</button>
-        <button class="btn btn-outline" onclick="refreshDriveStatus()">🔄 Drive Status Check</button>
-        <button class="btn btn-outline" onclick="updateFlaskStatus()">🔌 Server Check</button>
       </div>
       <div id="upload-progress-wrap" style="display:none;margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -1489,43 +1447,6 @@ if(_lockEnabled())lockOpen('unlock',null);
         <span id="drive-stat-pending" style="font-size:0.82rem;padding:4px 12px;background:#fff3e0;color:#e65100;border-radius:20px;font-weight:600;">⏳ 0 Pending</span>
       </div>
       <div id="drive-entries-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-    </div>
-
-    <!-- Export Journal Entries -->
-    <div class="backup-section">
-      <h3>📔 Journal Entries Backup</h3>
-      <p style="font-size:0.85rem;color:var(--text2);margin-bottom:14px;">Download journal entries by date range</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;padding:12px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);">
-        <div style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:120px;">
-          <label style="font-size:0.72rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em;">From</label>
-          <input type="date" id="backup-date-from" style="font-size:0.82rem;padding:7px 10px;">
-        </div>
-        <div style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:120px;">
-          <label style="font-size:0.72rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em;">To</label>
-          <input type="date" id="backup-date-to" style="font-size:0.82rem;padding:7px 10px;">
-        </div>
-        <div style="display:flex;flex-direction:column;gap:4px;">
-          <label style="font-size:0.72rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em;">Quick</label>
-          <select id="backup-quick-range" onchange="applyBackupQuickRange()" style="font-size:0.82rem;padding:7px 10px;">
-            <option value="">Custom</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 3 months</option>
-            <option value="180">Last 6 months</option>
-            <option value="365">Last 1 year</option>
-            <option value="all">All time</option>
-          </select>
-        </div>
-        <button class="btn btn-outline btn-sm" onclick="applyBackupDateFilter()" style="align-self:flex-end;">🔍 Filter</button>
-        <button class="btn btn-ghost btn-sm" onclick="clearBackupFilter()" style="align-self:flex-end;">✕ Clear</button>
-      </div>
-      <div id="backup-filter-info" style="font-size:0.8rem;color:var(--text2);margin-bottom:10px;font-family:var(--font-mono);"></div>
-      <div class="backup-options">
-        <button class="btn btn-primary" onclick="exportAll('json')">⬇ Export All (JSON)</button>
-        <button class="btn btn-outline" onclick="exportFiltered('json')">⬇ Export Filtered</button>
-        <button class="btn btn-outline" onclick="exportSelected('json')">Export Selected (JSON)</button>
-        <button class="btn btn-outline" onclick="exportZip()">🗜 Export ZIP</button>
-      </div>
     </div>
 
     <!-- Eras Backup -->
@@ -3041,11 +2962,11 @@ function showPage(name) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const page = document.getElementById('page-' + name);
   if (page) page.classList.add('active');
-  const navIdx = ['new-entry','favourites','eras','search','stats','braindump','other','backup','settings'];
+  const navIdx = ['new-entry','favourites','eras','search','braindump','other','backup','settings'];
   const navItems = document.querySelectorAll('.nav-item');
   const idx = navIdx.indexOf(name);
   if (idx >= 0 && navItems[idx]) navItems[idx].classList.add('active');
-  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'📖 Entries','stats':'Statistics','braindump':'🧠 Thought Capture','other':'🗂️ Other','backup':'Backup & Restore','settings':'Settings'};
+  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'📖 Entries','braindump':'🧠 Thought Capture','other':'🗂️ Other','backup':'Backup & Restore','settings':'Settings'};
   document.getElementById('page-title').textContent = titles[name] || name;
   currentPage = name;
   // sync bottom nav
@@ -3058,7 +2979,6 @@ function showPage(name) {
 function refreshPage() {
     if (currentPage === 'favourites') renderFavouritesList();
   if (currentPage === 'eras') renderEraCurrentView();
-  if (currentPage === 'stats') renderStats();
   if (currentPage === 'braindump') renderBDList();
   if (currentPage === 'backup') { renderBackupList(); renderLastBackupTimes(); if (driveUploadedFiles.length > 0) renderDriveStatusList(); }
   if (currentPage === 'other') loadOtherList();
