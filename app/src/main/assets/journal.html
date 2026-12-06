@@ -629,6 +629,10 @@
   /* ---- QUESTION ANSWER TYPES ---- */
   .qf-wrap { display: flex; flex-direction: column; gap: 12px; }
   .qf-sub { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .qf-child { margin-top: 12px; margin-left: 8px; padding: 10px 0 0 12px; border-left: 3px solid var(--accent); }
+  .qb-child { margin-left: 14px; border-left: 3px solid var(--accent); }
+  .qb-cond { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8rem; color: var(--text2); margin: 8px 0; }
+  .qb-cond select, .qb-cond input { width: auto; min-width: 90px; }
   .qf-label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text); margin-bottom: 8px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
   .qf-num-row { display: flex; align-items: center; gap: 8px; }
   .qf-num-row input[type="number"] {
@@ -3184,6 +3188,7 @@ function promptAddCategory() {
 
 function removeCategory(i) {
   const _rm = state.settings.categories[i];
+  if (!confirm('"' + _rm + '" category delete karni hai kya?')) return;
   if (state.settings.categorySchedule) delete state.settings.categorySchedule[_rm];
   state.settings.categories.splice(i, 1);
   saveState(); renderCategories(); renderSettingsCQCats();
@@ -3447,33 +3452,83 @@ function buildQField(spec, opts) {
 }
 
 // One question = one widget (or several, if it has sub-questions)
-function buildQuestionWidget(qo, i, onChange) {
+// Sub-question par weekday filter (days) aur condition wale child sub-questions yahin handle hote hain.
+function buildQuestionWidget(qo, i, onChange, wopts) {
+  wopts = wopts || {};
   const subs = Array.isArray(qo.subs) ? qo.subs : [];
   if (subs.length === 0) {
     return buildQField(qo, { onChange: onChange, textId: 'cq-ans-' + i, textHeight: (state.settings.cqHeight || 90) });
   }
   const wrap = document.createElement('div');
   wrap.className = 'qf-wrap';
-  const fields = subs.map((s, j) => {
+  const dow = _todayDow();
+  const parents = [];
+  const chg = function () { refresh(); onChange(); };
+
+  subs.forEach((s, j) => {
     const box = document.createElement('div');
     box.className = 'qf-sub';
     const lab = document.createElement('span');
     lab.className = 'qf-label';
     lab.textContent = s.label || ('Part ' + (j + 1));
     box.appendChild(lab);
-    const fld = buildQField(s, { onChange: onChange, textId: 'cqs-' + i + '-' + j, textHeight: 60 });
+    const fld = buildQField(s, { onChange: chg, textId: 'cqs-' + i + '-' + j, textHeight: 60 });
     box.appendChild(fld.el);
     wrap.appendChild(box);
-    return fld;
+    const P = { spec: s, fld: fld, box: box, hidden: false, kids: [] };
+    (Array.isArray(s.children) ? s.children : []).forEach((c, k) => {
+      const cb = document.createElement('div');
+      cb.className = 'qf-child';
+      cb.style.display = 'none';
+      const cl = document.createElement('span');
+      cl.className = 'qf-label';
+      cl.textContent = c.label || ('Part ' + (j + 1) + '.' + (k + 1));
+      cb.appendChild(cl);
+      const cf = buildQField(c, { onChange: chg, textId: 'cqc-' + i + '-' + j + '-' + k, textHeight: 60 });
+      cb.appendChild(cf.el);
+      box.appendChild(cb);
+      P.kids.push({ spec: c, fld: cf, box: cb, hidden: true });
+    });
+    parents.push(P);
   });
+
+  // Order: pehle saare sub-questions (purane index same rahein), phir unke condition sub-questions
+  const flat = parents.map(P => P.fld);
+  parents.forEach(P => P.kids.forEach(K => flat.push(K.fld)));
+
+  function refresh() {
+    parents.forEach(P => {
+      const days = Array.isArray(P.spec.days) ? P.spec.days : [];
+      P.hidden = !wopts.noDayFilter && days.length > 0 && !days.includes(dow);
+      P.box.style.display = P.hidden ? 'none' : '';
+      P.kids.forEach(K => {
+        K.hidden = P.hidden || !cqCondMet(K.spec.cond, P.spec, P.fld);
+        K.box.style.display = K.hidden ? 'none' : '';
+      });
+    });
+  }
+  refresh();
+
   return {
     el: wrap,
-    get: () => fields.map(x => x.get()),
-    set: r => { if (Array.isArray(r)) fields.forEach((x, j) => x.set(r[j])); },
-    text: () => subs.map((s, j) => {
-      const t = fields[j].text();
-      return t ? (String(s.label || '').replace(/[:：]\s*$/, '') + ': ' + t) : '';
-    }).filter(Boolean).join(' | '),
+    get: () => flat.map(x => x.get()),
+    set: r => { if (Array.isArray(r)) flat.forEach((x, j) => x.set(r[j])); refresh(); },
+    // hidden (day ya condition poori na hone wale) sub-questions save nahi hote
+    text: () => {
+      const parts = [];
+      const lbl = (sp) => String(sp.label || '').replace(/[:：]\s*$/, '');
+      parents.forEach(P => {
+        if (P.hidden) return;
+        const t = P.fld.text();
+        if (t) parts.push(lbl(P.spec) + ': ' + t);
+        P.kids.forEach(K => {
+          if (K.hidden) return;
+          const kt = K.fld.text();
+          if (kt) parts.push(lbl(K.spec) + ': ' + kt);
+        });
+      });
+      return parts.join(' | ');
+    },
     focus: function () {}
   };
 }
@@ -3867,7 +3922,43 @@ let cqBuilder = null;   // { editIdx: number|null, q: builder-state }
 let cqPreviewEl = null; // preview box of the builder currently on screen
 
 function cqNewBQ()   { return { text: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', subs: [], days: [] }; }
-function cqNewBSub() { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '' }; }
+function cqNewBSub() { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', days: [], children: [] }; }
+function cqNewBChild(parent) { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', cond: cqDefaultCond(parent) }; }
+
+// ---- Condition helpers (sub-question ka sub-question tab dikhe jab condition poori ho) ----
+function cqParentOptions(p) {
+  if (p.type === 'yesno') return ['Yes', 'No'];
+  return (p.optionsText || '').split('\n').map(x => x.trim()).filter(Boolean);
+}
+function cqDefaultCond(p) {
+  const t = p.type || 'text';
+  if (t === 'yesno') return { op: 'eq', value: 'Yes' };
+  if (t === 'choice') return { op: 'eq', value: cqParentOptions(p)[0] || '' };
+  if (t === 'multi') return { op: 'has', value: cqParentOptions(p)[0] || '' };
+  if (t === 'number' || t === 'slider') return { op: 'gte', value: '' };
+  return { op: 'filled', value: '' };
+}
+function cqCondOpOk(type, op) {
+  if (type === 'yesno' || type === 'choice') return op === 'eq';
+  if (type === 'multi') return op === 'has';
+  if (type === 'number' || type === 'slider') return ['eq', 'gt', 'gte', 'lt', 'lte'].includes(op);
+  return op === 'filled';
+}
+// runtime: kya condition poori ho rahi hai? (f = parent ka widget)
+function cqCondMet(cond, parentSpec, f) {
+  if (!cond) return true;
+  const raw = f.get();
+  const t = parentSpec.type || 'text';
+  if (cond.op === 'filled') return !!f.text();
+  if (cond.op === 'has') return Array.isArray(raw) && raw.includes(cond.value);
+  if (t === 'number' || t === 'slider') {
+    if (raw === '' || raw === null || raw === undefined) return false;
+    const a = parseFloat(raw), b = parseFloat(cond.value);
+    if (isNaN(a) || isNaN(b)) return false;
+    return cond.op === 'eq' ? a === b : cond.op === 'gt' ? a > b : cond.op === 'gte' ? a >= b : cond.op === 'lt' ? a < b : a <= b;
+  }
+  return raw === cond.value;
+}
 
 // saved question -> builder state
 function cqToBuilder(q) {
@@ -3881,12 +3972,14 @@ function cqToBuilder(q) {
     optionsText: (s.options || []).join('\n')
   });
   return Object.assign({ text: o.text || '', days: Array.isArray(o.days) ? [...o.days] : [] }, base(o), {
-    subs: (o.subs || []).map(s => Object.assign({ label: s.label || '' }, base(s)))
+    subs: (o.subs || []).map(s => Object.assign({ label: s.label || '', days: Array.isArray(s.days) ? [...s.days] : [] }, base(s), {
+      children: (s.children || []).map(c => Object.assign({ label: c.label || '', cond: Object.assign({ op: 'eq', value: '' }, c.cond || {}) }, base(c)))
+    }))
   });
 }
 
 // builder state -> clean saved spec (or an error message)
-function cqCleanField(s, isSub) {
+function cqCleanField(s, isSub, isChild) {
   const type = s.type || 'text';
   const o = { type: type };
   if (isSub) {
@@ -3910,6 +4003,28 @@ function cqCleanField(s, isSub) {
     const options = (s.optionsText || '').split('\n').map(x => x.trim()).filter(Boolean);
     if (options.length < 2) return { err: 'Add at least 2 options (one per line).' };
     o.options = options;
+  }
+  if (isSub && !isChild) {
+    if (s.days && s.days.length && s.days.length < 7) o.days = [...s.days].sort((a, b) => a - b);
+    if (s.children && s.children.length) {
+      const kids = [];
+      const popts = cqParentOptions(s);
+      for (const c of s.children) {
+        const r = cqCleanField(c, true, true);
+        if (r.err) return r;
+        const cd = c.cond || cqDefaultCond(s);
+        const pt = s.type || 'text';
+        if (!cqCondOpOk(pt, cd.op)) return { err: 'Condition galat hai: "' + r.spec.label + '".' };
+        if (pt === 'yesno' || pt === 'choice' || pt === 'multi') {
+          if (!popts.includes(cd.value)) return { err: '"' + r.spec.label + '" ki condition ka option "' + o.label + '" me nahi mila.' };
+        } else if (pt === 'number' || pt === 'slider') {
+          if (isNaN(parseFloat(cd.value))) return { err: '"' + r.spec.label + '" ki condition me number daalo.' };
+        }
+        r.spec.cond = { op: cd.op, value: (pt === 'number' || pt === 'slider') ? parseFloat(cd.value) : (cd.value || '') };
+        kids.push(r.spec);
+      }
+      o.children = kids;
+    }
   }
   return { spec: o };
 }
@@ -3949,7 +4064,7 @@ function _cqMetaCore(q) {
   let m = '';
   if (o.subs && o.subs.length) {
     m = o.subs.length + ' sub-question' + (o.subs.length > 1 ? 's' : '') + ': ' +
-        o.subs.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')').join(', ');
+        o.subs.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')' + (s.days && s.days.length ? ' 📅' + _daysLabel(s.days) : '') + (s.children && s.children.length ? ' ↳' + s.children.length : '')).join(', ');
   } else {
     const t = o.type || 'text';
     if (t === 'text') return '';
@@ -4040,7 +4155,7 @@ function cqPreview() {
   h.style.marginBottom = '10px';
   h.textContent = qo.text;
   el.appendChild(h);
-  el.appendChild(buildQuestionWidget(qo, 'pv', function () {}).el);
+  el.appendChild(buildQuestionWidget(qo, 'pv', function () {}, { noDayFilter: true }).el);
 }
 
 // type dropdown + the settings that belong to that type
@@ -4056,7 +4171,11 @@ function cqTypeRow(spec, labelTxt) {
     sel.appendChild(o);
   });
   sel.value = spec.type || 'text';
-  sel.addEventListener('change', () => { spec.type = sel.value; renderSettingsCQCats(); });
+  sel.addEventListener('change', () => {
+    spec.type = sel.value;
+    if (Array.isArray(spec.children)) spec.children.forEach(c => { c.cond = cqDefaultCond(spec); });
+    renderSettingsCQCats();
+  });
   wrap.appendChild(lab);
   wrap.appendChild(sel);
   wrap.appendChild(cqCfgEl(spec));
@@ -4095,10 +4214,68 @@ function cqCfgEl(spec) {
     ta.placeholder = 'Low\nMedium\nHigh';
     ta.value = spec.optionsText || '';
     ta.addEventListener('input', () => { spec.optionsText = ta.value; cqPreview(); });
+    ta.addEventListener('change', () => {
+      if (spec.children && spec.children.length) {
+        const o = cqParentOptions(spec);
+        spec.children.forEach(c => { if (!c.cond || !o.includes(c.cond.value)) c.cond = cqDefaultCond(spec); });
+        renderSettingsCQCats();
+      }
+    });
     d.appendChild(ta);
     wrap.appendChild(d);
   } else if (t === 'yesno') {
     wrap.innerHTML = '<span class="qb-hint">Shows two buttons: Yes / No.</span>';
+  }
+  return wrap;
+}
+
+// "Dikhao jab ..." condition row of a conditional sub-question
+function cqCondRow(parent, child) {
+  const wrap = document.createElement('div');
+  wrap.className = 'qb-cond';
+  const t = parent.type || 'text';
+  const pname = (parent.label || 'upar wala sub-question').trim();
+  const lead = document.createElement('span');
+  lead.textContent = '↳ Dikhao jab "' + pname + '"';
+  wrap.appendChild(lead);
+  const c = child.cond;
+  if (t === 'text') {
+    const sp = document.createElement('span');
+    sp.textContent = 'me kuch likha ho';
+    wrap.appendChild(sp);
+    c.op = 'filled';
+  } else if (t === 'yesno' || t === 'choice' || t === 'multi') {
+    const sp = document.createElement('span');
+    sp.textContent = t === 'multi' ? 'me ye select ho:' : '=';
+    wrap.appendChild(sp);
+    const opts = cqParentOptions(parent);
+    if (!opts.length) {
+      const h = document.createElement('span');
+      h.className = 'qb-hint';
+      h.textContent = '(pehle upar options likho)';
+      wrap.appendChild(h);
+    } else {
+      const sel = document.createElement('select');
+      opts.forEach(o => { const op = document.createElement('option'); op.value = o; op.textContent = o; sel.appendChild(op); });
+      if (!opts.includes(c.value)) c.value = opts[0];
+      sel.value = c.value;
+      sel.addEventListener('change', () => { c.value = sel.value; });
+      wrap.appendChild(sel);
+    }
+  } else {   // number / slider
+    const sel = document.createElement('select');
+    [['eq', '='], ['gt', '>'], ['gte', '≥'], ['lt', '<'], ['lte', '≤']].forEach(([v, l]) => {
+      const op = document.createElement('option'); op.value = v; op.textContent = l; sel.appendChild(op);
+    });
+    sel.value = c.op;
+    sel.addEventListener('change', () => { c.op = sel.value; });
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = 'number';
+    inp.style.maxWidth = '90px';
+    inp.value = c.value === undefined ? '' : c.value;
+    inp.addEventListener('input', () => { c.value = inp.value; });
+    wrap.appendChild(sel);
+    wrap.appendChild(inp);
   }
   return wrap;
 }
@@ -4177,6 +4354,55 @@ function cqRenderBuilder(parent) {
     head.appendChild(mkBtn('✕', () => { q.subs.splice(j, 1); renderSettingsCQCats(); }));
     card.appendChild(head);
     card.appendChild(cqTypeRow(s, 'Answer type'));
+
+    // 📅 Sub-question ke liye weekday filter
+    const sdLab = document.createElement('label');
+    sdLab.className = 'qb-lab';
+    sdLab.textContent = '📅 Show on days (khali = roz)';
+    card.appendChild(sdLab);
+    const sdWrap = document.createElement('div');
+    sdWrap.className = 'day-chips';
+    if (!Array.isArray(s.days)) s.days = [];
+    DAY_NAMES.forEach((nm, d) => {
+      const b3 = document.createElement('button');
+      b3.type = 'button';
+      b3.className = 'day-chip' + (s.days.includes(d) ? ' on' : '');
+      b3.textContent = nm;
+      b3.addEventListener('click', () => { _toggleDay(s.days, d); b3.classList.toggle('on', s.days.includes(d)); });
+      sdWrap.appendChild(b3);
+    });
+    card.appendChild(sdWrap);
+
+    // ↳ Condition sub-questions (sub-question ka sub-question)
+    if (!Array.isArray(s.children)) s.children = [];
+    s.children.forEach((c, k) => {
+      if (!c.cond || !cqCondOpOk(s.type || 'text', c.cond.op)) c.cond = cqDefaultCond(s);
+      const cc = document.createElement('div');
+      cc.className = 'qb-sub qb-child';
+      cc.style.marginTop = '10px';
+      const ch = document.createElement('div');
+      ch.className = 'qb-sub-head';
+      const cn = document.createElement('input');
+      cn.type = 'text';
+      cn.placeholder = 'Condition sub-question name, e.g. Kitne km?';
+      cn.value = c.label || '';
+      cn.addEventListener('input', () => { c.label = cn.value; cqPreview(); });
+      ch.appendChild(cn);
+      ch.appendChild(mkBtn('▲', () => { [s.children[k - 1], s.children[k]] = [s.children[k], s.children[k - 1]]; renderSettingsCQCats(); }, k === 0));
+      ch.appendChild(mkBtn('▼', () => { [s.children[k + 1], s.children[k]] = [s.children[k], s.children[k + 1]]; renderSettingsCQCats(); }, k === s.children.length - 1));
+      ch.appendChild(mkBtn('✕', () => { s.children.splice(k, 1); renderSettingsCQCats(); }));
+      cc.appendChild(ch);
+      cc.appendChild(cqCondRow(s, c));
+      cc.appendChild(cqTypeRow(c, 'Answer type'));
+      card.appendChild(cc);
+    });
+    const addKid = document.createElement('button');
+    addKid.type = 'button';
+    addKid.className = 'btn btn-ghost btn-sm';
+    addKid.style.marginTop = '10px';
+    addKid.textContent = '↳ + Add condition sub-question';
+    addKid.addEventListener('click', () => { s.children.push(cqNewBChild(s)); renderSettingsCQCats(); });
+    card.appendChild(addKid);
     box.appendChild(card);
   });
 
