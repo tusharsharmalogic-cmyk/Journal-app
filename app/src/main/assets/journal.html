@@ -240,6 +240,16 @@
     color: var(--accent);
     display: flex; align-items: center; gap: 8px;
   }
+  .mood-toggle {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-radius: 9px; cursor: pointer;
+    background: var(--surface2); color: var(--text); border: 1.5px solid var(--border);
+    font-size: 0.88rem; font-weight: 600; text-align: left;
+  }
+  .mood-toggle:hover { border-color: var(--accent); }
+  .mood-toggle-arrow { transition: transform 0.2s; color: var(--text2); }
+  .mood-collapsible.open .mood-toggle-arrow { transform: rotate(180deg); }
+  .mood-body { padding-top: 10px; }
   .mood-grid {
     display: flex; flex-wrap: wrap; gap: 8px;
     margin-bottom: 4px;
@@ -856,6 +866,19 @@
     .topbar h2 { font-size: 1.1rem; }
     .topbar-meta { font-size: 0.68rem; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .page { padding: 14px 14px 10px; max-width: 100%; }
+    /* Question cards: edge-to-edge on mobile (no side border / gap) */
+    #cq-section, #cq-answers { border: 0; width: 100%; }
+    #cq-answers .q-session-card {
+      margin-left: -14px; margin-right: -14px;
+      width: calc(100% + 28px);
+      border-left: 0; border-right: 0; border-radius: 0;
+      padding: 16px 12px;
+    }
+    #cq-answers .q-session-card.active-q { box-shadow: none; }
+    #cq-answers .qf-sub {
+      margin-left: -12px; margin-right: -12px;
+      border-left: 0; border-right: 0; border-radius: 0;
+    }
     .entry-meta-row { grid-template-columns: 1fr 1fr; gap: 10px; }
     .entry-meta-row-3 { grid-template-columns: 1fr; gap: 10px; }
     .datetime-display, .timer-display { font-size: 0.72rem; padding: 8px 10px; }
@@ -1153,40 +1176,29 @@ if(_lockEnabled())lockOpen('unlock',null);
 
   <!-- ======= NEW ENTRY PAGE ======= -->
   <div class="page active" id="page-new-entry">
-    <!-- Date/Time & Total Timer row -->
+    <!-- Category (left) + Title (right) row -->
     <div class="entry-meta-row" style="margin-bottom:18px;">
-      <div>
-        <label class="form-label">📅 Date & Time</label>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="datetime-display" id="entry-datetime" style="flex:1;">—</div>
-          <canvas id="analog-clock-canvas" width="64" height="64" style="border-radius:50%;flex-shrink:0;display:none;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;" title="Analog Clock"></canvas>
-        </div>
-      </div>
-      <div>
-        <label class="form-label">⏱ Total Time (all questions)</label>
-        <div class="timer-display" id="writing-timer">⏱ 00:00</div>
-      </div>
-    </div>
-
-    <!-- Meta: mood, category, tags -->
-    <div class="entry-meta-row-3">
-      <div>
-        <label class="form-label">😊 Mood</label>
-        <div class="mood-grid" id="mood-grid"></div>
-      </div>
       <div>
         <label class="form-label">🗂 Category</label>
         <select id="entry-category">
           <option value="">Select category…</option>
         </select>
         <button class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="promptAddCategory()">+ Add new</button>
-        <p style="font-size:0.72rem;color:var(--text2);margin-top:4px;">Category change karo → questions update ho jayenge</p>
       </div>
       <div>
-        <label class="form-label">🏷 Tags <span style="font-weight:400;text-transform:none;letter-spacing:0">(press Enter)</span></label>
-        <div class="tags-input-wrap" id="tags-wrap">
-          <input class="tags-input" id="tag-input" placeholder="Add tag…" onkeydown="handleTagInput(event)">
-        </div>
+        <label class="form-label">📌 Title <span style="color:var(--danger);font-size:0.85em;">*</span></label>
+        <input type="text" id="entry-title" placeholder="Is entry ka title likhein (zaruri hai)…" required>
+      </div>
+    </div>
+
+    <!-- Mood (collapsible) -->
+    <div class="mood-collapsible" id="mood-collapsible" style="margin-bottom:14px;">
+      <button type="button" class="mood-toggle" id="mood-toggle" onclick="toggleMoodBar()">
+        <span class="mood-toggle-label" id="mood-toggle-label">😊 Mood</span>
+        <span class="mood-toggle-arrow" id="mood-toggle-arrow">▾</span>
+      </button>
+      <div class="mood-body" id="mood-body" style="display:none;">
+        <div class="mood-grid" id="mood-grid"></div>
       </div>
     </div>
 
@@ -1202,10 +1214,10 @@ if(_lockEnabled())lockOpen('unlock',null);
       <button class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="showPage('settings')">⚙ Settings mein add karein</button>
     </div>
 
-    <!-- Title -->
+    <!-- Total Time -->
     <div class="form-group">
-      <label class="form-label">📌 Title <span style="color:var(--danger);font-size:0.85em;">*</span></label>
-      <input type="text" id="entry-title" placeholder="Is entry ka title likhein (zaruri hai)…" required>
+      <label class="form-label">⏱ Total Time (all questions)</label>
+      <div class="timer-display" id="writing-timer">⏱ 00:00</div>
     </div>
 
     <!-- hidden textarea kept for save logic compatibility -->
@@ -1616,10 +1628,6 @@ if(_lockEnabled())lockOpen('unlock',null);
       <div class="setting-row">
         <div class="setting-info"><h4>Dark Theme</h4><p>Save your theme preference</p></div>
         <button class="btn btn-outline btn-sm" onclick="toggleTheme()">Toggle</button>
-      </div>
-      <div class="setting-row">
-        <div class="setting-info"><h4>🕐 Analog Clock</h4><p>Write section mein live wall clock dikhao ya chhupao</p></div>
-        <button class="btn btn-outline btn-sm" id="analog-clock-toggle-btn" onclick="toggleAnalogClock()">Toggle</button>
       </div>
       <div class="setting-row">
         <div class="setting-info"><h4>Font Size</h4><p>Entry text size</p></div>
@@ -3105,9 +3113,24 @@ function onTextInput() {
 let selectedMood = '';
 let editSelectedMood = '';
 
+function toggleMoodBar() {
+  const body = document.getElementById('mood-body');
+  const box = document.getElementById('mood-collapsible');
+  if (!body) return;
+  const open = body.style.display === 'none';
+  body.style.display = open ? 'block' : 'none';
+  box.classList.toggle('open', open);
+}
+
+function updateMoodBarLabel() {
+  const l = document.getElementById('mood-toggle-label');
+  if (l) l.textContent = selectedMood ? selectedMood : '😊 Mood';
+}
+
 function renderMoodGrid(containerId) {
   const wrap = document.getElementById(containerId);
   if (!wrap) return;
+  if (containerId === 'mood-grid') updateMoodBarLabel();
   wrap.innerHTML = '';
   state.settings.moods.forEach(mood => {
     const el = document.createElement('button');
@@ -4319,6 +4342,7 @@ function removeCQ(i) {
 // =====================================
 function renderTagsInWrap(wrapId, tags, removeFn) {
   const wrap = document.getElementById(wrapId);
+  if (!wrap) return;
   const input = wrap.querySelector('.tags-input');
   // remove old pills
   wrap.querySelectorAll('.tag-pill').forEach(p => p.remove());
