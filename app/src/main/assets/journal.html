@@ -511,6 +511,32 @@
     border-radius: 8px;
     font-size: 0.85rem;
   }
+  /* ---- Horizontal scroll layout for category-questions (settings) ---- */
+  .cq-hscroll {
+    display: flex; flex-direction: row; gap: 10px;
+    overflow-x: auto; overflow-y: hidden;
+    padding: 6px 2px 12px; margin-top: 10px;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .cq-hscroll::-webkit-scrollbar { height: 6px; }
+  .cq-hscroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .cq-hscroll .cq-list-item {
+    flex: 0 0 auto; width: 260px; max-width: 78vw;
+    flex-direction: column; align-items: stretch; justify-content: flex-start;
+    gap: 6px; position: relative;
+  }
+  .cq-hscroll .cq-card-head {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .cq-hscroll .cq-card-body { flex: 1; min-width: 0; font-size: 0.85rem; }
+  .cq-hscroll .cq-card-actions {
+    display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end;
+    border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px;
+  }
+  .cq-hscroll .cq-card-actions .btn { padding: 2px 6px; font-size: 0.72rem; }
+  .qb-toggle-btn { padding: 3px 10px; font-size: 0.74rem; }
   .cat-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .cat-badge {
     display: inline-flex; align-items: center; gap: 5px;
@@ -3769,6 +3795,8 @@ function renderSettingsCQ() {
 }
 
 let activeCQCat = null; // currently selected category tab in settings
+let _cqScrollToIdx = null; // edit+save ke baad is card pe scroll karo
+let cqBuilderPreviewMode = false; // builder ke saath preview toggle
 
 function renderSettingsCQCats() {
   const tabsEl = document.getElementById('settings-cq-cat-tabs');
@@ -3793,7 +3821,7 @@ function renderSettingsCQCats() {
       ? 'background:var(--accent);color:white;border-color:var(--accent);'
       : '';
     btn.innerHTML = `${cat} <span style="font-size:0.72rem;opacity:0.8;">(${qCount})</span>`;
-    btn.onclick = () => { activeCQCat = cat; cqBuilder = null; renderSettingsCQCats(); };
+    btn.onclick = () => { activeCQCat = cat; cqBuilder = null; cqBuilderPreviewMode = false; renderSettingsCQCats(); };
     tabsEl.appendChild(btn);
   });
 
@@ -3867,23 +3895,30 @@ function renderSettingsCQCats() {
     panelDiv.appendChild(emptyP);
   } else {
     let dragSrcCatIdx = null;
+    const hwrap = document.createElement('div');
+    hwrap.className = 'cq-hscroll';
+    hwrap.id = 'cq-hscroll';
     qs.forEach((q, i) => {
       const row = document.createElement('div');
       row.className = 'cq-list-item';
+      row.id = 'cq-qcard-' + i;
       row.draggable = true;
-      row.style.cssText = 'margin-bottom:6px;cursor:grab;';
+      row.style.cssText = 'cursor:grab;';
       row.innerHTML =
-        '<div style="display:flex;flex-direction:column;gap:2px;margin-right:4px;">' +
-        '<button class="btn btn-ghost" style="padding:1px 6px;font-size:0.75rem;line-height:1;" onclick="moveCatCQ(\'' + activeCQCat + '\',' + i + ',-1)" ' + (i===0?'disabled':'') + '>▲</button>' +
-        '<button class="btn btn-ghost" style="padding:1px 6px;font-size:0.75rem;line-height:1;" onclick="moveCatCQ(\'' + activeCQCat + '\',' + i + ',1)" ' + (i===qs.length-1?'disabled':'') + '>▼</button>' +
+        '<div class="cq-card-head">' +
+        '<div style="display:flex;flex-direction:column;gap:2px;margin-right:2px;">' +
+        '<button class="btn btn-ghost" style="padding:0 5px;font-size:0.7rem;line-height:1;" onclick="moveCatCQ(\'' + activeCQCat + '\',' + i + ',-1)" ' + (i===0?'disabled':'') + '>◀</button>' +
+        '<button class="btn btn-ghost" style="padding:0 5px;font-size:0.7rem;line-height:1;" onclick="moveCatCQ(\'' + activeCQCat + '\',' + i + ',1)" ' + (i===qs.length-1?'disabled':'') + '>▶</button>' +
         '</div>' +
-        '<div style="flex:1;min-width:0;"><span style="white-space:pre-wrap;word-break:break-word;font-size:0.85rem;">' + (i+1) + '. ' + _qfEsc(qText(q)) + '</span>' +
+        '<div style="flex:1;min-width:0;font-weight:700;color:var(--accent);font-size:0.76rem;">#' + (i+1) + '</div>' +
+        '</div>' +
+        '<div class="cq-card-body"><span style="white-space:pre-wrap;word-break:break-word;">' + _qfEsc(qText(q)) + '</span>' +
         (cqMetaLine(q) ? '<div class="cq-row-meta">' + _qfEsc(cqMetaLine(q)) + '</div>' : '') + '</div>' +
-        '<div class="cq-row-actions">' +
-        '<button class="btn btn-ghost btn-sm" onclick="cqEdit(' + i + ')">✏ Edit</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="cqDuplicate(' + i + ')">⧉ Copy</button>' +
-        ((qObj(q).subs || []).length ? '<button class="btn btn-ghost btn-sm" onclick="cqApplySubsToAll(' + i + ')">⇉ Subs to all</button>' : '') +
-        '<button class="btn btn-ghost btn-sm" onclick="removeCatCQ(\'' + activeCQCat + '\',' + i + ')">✕</button>' +
+        '<div class="cq-card-actions">' +
+        '<button class="btn btn-ghost" onclick="cqEdit(' + i + ')">✏ Edit</button>' +
+        '<button class="btn btn-ghost" onclick="cqDuplicate(' + i + ')">⧉ Copy</button>' +
+        ((qObj(q).subs || []).length ? '<button class="btn btn-ghost" onclick="cqApplySubsToAll(' + i + ')">⇉ Subs</button>' : '') +
+        '<button class="btn btn-ghost" onclick="removeCatCQ(\'' + activeCQCat + '\',' + i + ')">✕</button>' +
         '</div>';
       row.addEventListener('dragstart', function() {
         dragSrcCatIdx = i;
@@ -3891,12 +3926,12 @@ function renderSettingsCQCats() {
       });
       row.addEventListener('dragend', function() {
         row.style.opacity = '1';
-        panelDiv.querySelectorAll('.cq-list-item').forEach(d => d.style.borderTop = '');
+        hwrap.querySelectorAll('.cq-list-item').forEach(d => { d.style.borderLeft = ''; d.style.borderTop = ''; });
       });
       row.addEventListener('dragover', function(e) {
         e.preventDefault();
-        panelDiv.querySelectorAll('.cq-list-item').forEach(d => d.style.borderTop = '');
-        row.style.borderTop = '2px solid var(--accent)';
+        hwrap.querySelectorAll('.cq-list-item').forEach(d => { d.style.borderLeft = ''; d.style.borderTop = ''; });
+        row.style.borderLeft = '3px solid var(--accent)';
       });
       row.addEventListener('drop', function(e) {
         e.preventDefault();
@@ -3907,12 +3942,23 @@ function renderSettingsCQCats() {
         dragSrcCatIdx = null;
         saveState(); renderSettingsCQCats();
       });
-      panelDiv.appendChild(row);
+      hwrap.appendChild(row);
     });
+    panelDiv.appendChild(hwrap);
   }
 
   cqRenderBuilder(panelDiv);
   panelEl.appendChild(panelDiv);
+
+  // 🔁 Edit+Save ke baad usi question card pe wapas scroll karo
+  if (_cqScrollToIdx !== null && _cqScrollToIdx !== undefined) {
+    const idxToScroll = _cqScrollToIdx;
+    _cqScrollToIdx = null;
+    setTimeout(() => {
+      const card = document.getElementById('cq-qcard-' + idxToScroll);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }, 40);
+  }
 }
 
 // =====================================
@@ -4086,6 +4132,7 @@ function cqEdit(i) {
   const qs = state.settings.categoryQuestions?.[activeCQCat];
   if (!qs || qs[i] === undefined) return;
   cqBuilder = { editIdx: i, q: cqToBuilder(qs[i]) };
+  cqBuilderPreviewMode = false;
   renderSettingsCQCats();
   setTimeout(() => document.getElementById('qb-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
 }
@@ -4132,16 +4179,19 @@ function cqBuilderSave() {
   }
   if (cqBuilder.editIdx !== null && cqBuilder.editIdx < qs.length) {
     qs[cqBuilder.editIdx] = r.q;
+    _cqScrollToIdx = cqBuilder.editIdx;   // save ke baad usi card pe wapas
     showToast('✅ Question updated!');
   } else {
     qs.push(r.q);
+    _cqScrollToIdx = qs.length - 1;       // naye question pe scroll
     showToast('✅ Question added to "' + activeCQCat + '"!');
   }
   cqBuilder = null;
+  cqBuilderPreviewMode = false;
   saveState(); renderSettingsCQCats(); cqRefreshForm();
 }
 
-function cqBuilderCancel() { cqBuilder = null; renderSettingsCQCats(); }
+function cqBuilderCancel() { cqBuilder = null; cqBuilderPreviewMode = false; renderSettingsCQCats(); }
 
 function cqPreview() {
   const el = cqPreviewEl;
@@ -4281,14 +4331,61 @@ function cqCondRow(parent, child) {
 }
 
 function cqRenderBuilder(parent) {
-  if (!cqBuilder) cqBuilder = { editIdx: null, q: cqNewBQ() };
+  if (!cqBuilder) { cqBuilder = { editIdx: null, q: cqNewBQ() }; cqBuilderPreviewMode = false; }
   const b = cqBuilder, q = b.q;
   const editing = b.editIdx !== null;
   const box = document.createElement('div');
   box.id = 'qb-box';
   box.className = 'qb-box';
-  box.innerHTML = '<div class="qb-title">' + (editing ? '✏️ Edit question #' + (b.editIdx + 1) : '➕ Add a question') + '</div>' +
-                  '<label class="qb-lab" style="margin-top:6px;">Question</label>';
+
+  // ── Preview mode: builder ki jagah sirf preview, upar "Back to edit" button ──
+  //    (cqBuilder.q memory me hi rehta hai, isliye back karne par koi change wipe nahi hota)
+  if (cqBuilderPreviewMode && editing) {
+    const topBar = document.createElement('div');
+    topBar.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:10px;';
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn btn-outline btn-sm qb-toggle-btn';
+    backBtn.textContent = '← Back to edit';
+    backBtn.addEventListener('click', () => { cqBuilderPreviewMode = false; renderSettingsCQCats(); });
+    topBar.appendChild(backBtn);
+    const tt = document.createElement('div');
+    tt.style.cssText = 'font-size:0.82rem;font-weight:700;color:var(--text2);';
+    tt.textContent = '👁 Preview — question #' + (b.editIdx + 1);
+    topBar.appendChild(tt);
+    box.appendChild(topBar);
+    const pvBox2 = document.createElement('div');
+    pvBox2.id = 'qb-preview';
+    pvBox2.className = 'qb-preview';
+    box.appendChild(pvBox2);
+    cqPreviewEl = pvBox2;
+    parent.appendChild(box);
+    cqPreview();
+    return;
+  }
+
+  // ── Edit mode: upar chota "Preview" toggle button ──
+  const editTop = document.createElement('div');
+  editTop.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'qb-title';
+  titleEl.style.margin = '0';
+  titleEl.textContent = editing ? '✏️ Edit question #' + (b.editIdx + 1) : '➕ Add a question';
+  editTop.appendChild(titleEl);
+  if (editing) {
+    const pvBtn = document.createElement('button');
+    pvBtn.type = 'button';
+    pvBtn.className = 'btn btn-outline btn-sm qb-toggle-btn';
+    pvBtn.textContent = '👁 Preview';
+    pvBtn.addEventListener('click', () => { cqBuilderPreviewMode = true; renderSettingsCQCats(); });
+    editTop.appendChild(pvBtn);
+  }
+  box.appendChild(editTop);
+  const qLab = document.createElement('label');
+  qLab.className = 'qb-lab';
+  qLab.style.marginTop = '6px';
+  qLab.textContent = 'Question';
+  box.appendChild(qLab);
 
   const ta = document.createElement('textarea');
   ta.rows = 2;
@@ -4413,15 +4510,8 @@ function cqRenderBuilder(parent) {
   addSub.addEventListener('click', () => { q.subs.push(cqNewBSub()); renderSettingsCQCats(); });
   box.appendChild(addSub);
 
-  const pv = document.createElement('div');
-  pv.className = 'qb-sec';
-  pv.textContent = 'Preview';
-  box.appendChild(pv);
-  const pvBox = document.createElement('div');
-  pvBox.id = 'qb-preview';
-  pvBox.className = 'qb-preview';
-  box.appendChild(pvBox);
-  cqPreviewEl = pvBox;
+  // (Preview ab upar ke "👁 Preview" button se dikhta hai, neeche inline nahi)
+  cqPreviewEl = null;
 
   const act = document.createElement('div');
   act.className = 'qb-actions';
