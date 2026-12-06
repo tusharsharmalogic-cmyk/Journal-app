@@ -640,6 +640,8 @@
   .qf-slider-val.unset { color: var(--text2); font-weight: 400; font-size: 0.78rem; font-family: var(--font-body); }
   .qf-slider { width: 100%; accent-color: var(--accent); height: 34px; cursor: pointer; margin: 0; display: block; }
   .qf-slider.unset { opacity: 0.45; }
+  .qf-slider { pointer-events: none; }
+  .qf-slider-wrap { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: pointer; }
   .qf-slider-scale { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text2); font-family: var(--font-mono); }
   .qf-clear { background: none; border: none; color: var(--text2); font-size: 0.75rem; cursor: pointer; text-decoration: underline; padding: 4px 2px; font-family: inherit; }
   .qf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -875,6 +877,11 @@
       padding: 16px 12px;
     }
     #cq-answers .q-session-card.active-q { box-shadow: none; }
+    #cq-nav-bar {
+      margin-left: -14px !important; margin-right: -14px !important;
+      border-left: 0 !important; border-right: 0 !important; border-radius: 0 !important;
+      padding: 12px 14px !important;
+    }
     #cq-answers .qf-sub {
       margin-left: -12px; margin-right: -12px;
       border-left: 0; border-right: 0; border-radius: 0;
@@ -1225,7 +1232,7 @@ if(_lockEnabled())lockOpen('unlock',null);
 
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <button class="btn btn-primary" onclick="saveEntry()">💾 Save Entry</button>
-      <button class="btn btn-outline" onclick="clearEntry()">✕ Clear</button>
+      <button class="btn btn-outline" onclick="confirmClearDraft()">✕ Clear</button>
       <span id="draft-status" style="font-size:0.75rem;color:var(--text2);font-style:italic;"></span>
     </div>
   </div>
@@ -3431,7 +3438,7 @@ function buildQField(spec, opts) {
     root.innerHTML =
       '<div class="qf-slider-head"><span class="qf-slider-val unset">Drag to set</span>' +
       '<button type="button" class="qf-clear" style="display:none">Clear</button></div>' +
-      '<input type="range" class="qf-slider unset">' +
+      '<div class="qf-slider-wrap"><input type="range" class="qf-slider unset"></div>' +
       '<div class="qf-slider-scale"><span>' + min + '</span><span>' + max + '</span></div>';
     const inp = root.querySelector('input');
     const val = root.querySelector('.qf-slider-val');
@@ -3449,7 +3456,33 @@ function buildQField(spec, opts) {
     const mark = () => { raw = inp.value; show(); onChange(); };
     inp.addEventListener('input', mark);
     inp.addEventListener('change', mark);
-    inp.addEventListener('pointerup', mark);   // a plain tap on the thumb also counts as "set"
+    // Guard: sirf drag (tap + slide) se value badle. Sirf tap karne se value change nahi hogi,
+    // aur vertical scroll karte waqt bhi slider nahi hilega.
+    const wrapEl = root.querySelector('.qf-slider-wrap');
+    let pdown = false, dragging = false, sx = 0, sy = 0, baseX = 0, baseVal = 0;
+    wrapEl.addEventListener('pointerdown', e => {
+      pdown = true; dragging = false;
+      sx = baseX = e.clientX; sy = e.clientY;
+      baseVal = parseFloat(inp.value);
+    });
+    wrapEl.addEventListener('pointermove', e => {
+      if (!pdown) return;
+      if (!dragging) {
+        const dx = Math.abs(e.clientX - sx), dy = Math.abs(e.clientY - sy);
+        if (dx > 8 && dx > dy) {
+          dragging = true; baseX = e.clientX; baseVal = parseFloat(inp.value);
+          try { wrapEl.setPointerCapture(e.pointerId); } catch (_) {}
+        } else return;
+      }
+      const w = Math.max(1, inp.getBoundingClientRect().width - 16);
+      let v = baseVal + ((e.clientX - baseX) / w) * (max - min);
+      v = Math.min(max, Math.max(min, v));
+      inp.value = v;      // browser step ke hisab se snap kar deta hai
+      mark();
+    });
+    const endDrag = () => { pdown = false; dragging = false; };
+    wrapEl.addEventListener('pointerup', endDrag);
+    wrapEl.addEventListener('pointercancel', endDrag);
     clr.addEventListener('click', () => { raw = ''; inp.value = min; show(); onChange(); });
     f.get = () => raw;
     f.set = r => {
@@ -4461,6 +4494,10 @@ async function saveEntry() {
   }
   showToast('✅ Entry saved!');
   clearEntry();
+}
+
+function confirmClearDraft() {
+  if (confirm('Draft clear karna hai kya?')) clearEntry();
 }
 
 function clearEntry() {
