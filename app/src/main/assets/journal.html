@@ -3528,7 +3528,9 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
       P.hidden = !wopts.noDayFilter && days.length > 0 && !days.includes(dow);
       P.box.style.display = P.hidden ? 'none' : '';
       P.kids.forEach(K => {
-        K.hidden = P.hidden || !cqCondMet(K.spec.cond, P.spec, P.fld);
+        const kdays = Array.isArray(K.spec.days) ? K.spec.days : [];
+        const dayHide = !wopts.noDayFilter && kdays.length > 0 && !kdays.includes(dow);
+        K.hidden = P.hidden || dayHide || !cqCondMet(K.spec.cond, P.spec, P.fld);
         K.box.style.display = K.hidden ? 'none' : '';
       });
     });
@@ -3969,7 +3971,7 @@ let cqPreviewEl = null; // preview box of the builder currently on screen
 
 function cqNewBQ()   { return { text: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', subs: [], days: [] }; }
 function cqNewBSub() { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', days: [], children: [] }; }
-function cqNewBChild(parent) { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', cond: cqDefaultCond(parent) }; }
+function cqNewBChild(parent) { return { label: '', type: 'text', unit: '', min: '', max: '', step: '', optionsText: '', days: [], cond: cqDefaultCond(parent) }; }
 
 // ---- Condition helpers (sub-question ka sub-question tab dikhe jab condition poori ho) ----
 function cqParentOptions(p) {
@@ -4019,7 +4021,7 @@ function cqToBuilder(q) {
   });
   return Object.assign({ text: o.text || '', days: Array.isArray(o.days) ? [...o.days] : [] }, base(o), {
     subs: (o.subs || []).map(s => Object.assign({ label: s.label || '', days: Array.isArray(s.days) ? [...s.days] : [] }, base(s), {
-      children: (s.children || []).map(c => Object.assign({ label: c.label || '', cond: Object.assign({ op: 'eq', value: '' }, c.cond || {}) }, base(c)))
+      children: (s.children || []).map(c => Object.assign({ label: c.label || '', days: Array.isArray(c.days) ? [...c.days] : [], cond: Object.assign({ op: 'eq', value: '' }, c.cond || {}) }, base(c)))
     }))
   });
 }
@@ -4032,6 +4034,7 @@ function cqCleanField(s, isSub, isChild) {
     const label = (s.label || '').trim();
     if (!label) return { err: 'Give every sub-question a name.' };
     o.label = label;
+    if (s.days && s.days.length && s.days.length < 7) o.days = [...s.days].sort((a, b) => a - b);
   }
   if (type === 'number' || type === 'slider') {
     const unit = (s.unit || '').trim();
@@ -4330,8 +4333,47 @@ function cqCondRow(parent, child) {
   return wrap;
 }
 
+// Collapsible "Show on days" section (used in main q, sub-q, and child)
+function cqDaySection(targetObj, key, appendTo) {
+  if (!cqBuilder.open) cqBuilder.open = {};
+  const isOpen = !!cqBuilder.open[key];
+  const wrap = document.createElement('div');
+  wrap.style.marginTop = '6px';
+  const hdr = document.createElement('button');
+  hdr.type = 'button';
+  hdr.className = 'btn btn-ghost btn-sm';
+  hdr.style.cssText = 'padding:2px 8px;font-size:0.78rem;';
+  if (!Array.isArray(targetObj.days)) targetObj.days = [];
+  const cnt = targetObj.days.length;
+  const activeLabel = (cnt && cnt < 7) ? ' (' + cnt + ' din)' : ' (khali = roz)';
+  hdr.textContent = (isOpen ? '▾ ' : '▸ ') + '📅 Show on days' + activeLabel;
+  hdr.addEventListener('click', () => {
+    const sy = window.scrollY;
+    cqBuilder.open[key] = !cqBuilder.open[key];
+    renderSettingsCQCats();
+    window.scrollTo(0, sy);
+  });
+  wrap.appendChild(hdr);
+  if (isOpen) {
+    const dayWrap = document.createElement('div');
+    dayWrap.className = 'day-chips';
+    dayWrap.style.marginTop = '6px';
+    DAY_NAMES.forEach((nm, d) => {
+      const b2 = document.createElement('button');
+      b2.type = 'button';
+      b2.className = 'day-chip' + (targetObj.days.includes(d) ? ' on' : '');
+      b2.textContent = nm;
+      b2.addEventListener('click', () => { _toggleDay(targetObj.days, d); b2.classList.toggle('on', targetObj.days.includes(d)); });
+      dayWrap.appendChild(b2);
+    });
+    wrap.appendChild(dayWrap);
+  }
+  appendTo.appendChild(wrap);
+}
+
 function cqRenderBuilder(parent) {
   if (!cqBuilder) { cqBuilder = { editIdx: null, q: cqNewBQ() }; cqBuilderPreviewMode = false; }
+  if (!cqBuilder.open) cqBuilder.open = {};
   const b = cqBuilder, q = b.q;
   const editing = b.editIdx !== null;
   const box = document.createElement('div');
@@ -4395,23 +4437,8 @@ function cqRenderBuilder(parent) {
   ta.addEventListener('input', () => { q.text = ta.value; cqPreview(); });
   box.appendChild(ta);
 
-  // 📅 Kin dino ye question dikhe
-  const dayLab = document.createElement('label');
-  dayLab.className = 'qb-lab';
-  dayLab.textContent = '📅 Show on days (khali = roz)';
-  box.appendChild(dayLab);
-  const dayWrap = document.createElement('div');
-  dayWrap.className = 'day-chips';
-  if (!Array.isArray(q.days)) q.days = [];
-  DAY_NAMES.forEach((nm, d) => {
-    const b2 = document.createElement('button');
-    b2.type = 'button';
-    b2.className = 'day-chip' + (q.days.includes(d) ? ' on' : '');
-    b2.textContent = nm;
-    b2.addEventListener('click', () => { _toggleDay(q.days, d); b2.classList.toggle('on', q.days.includes(d)); });
-    dayWrap.appendChild(b2);
-  });
-  box.appendChild(dayWrap);
+  // 📅 Kin dino ye question dikhe (collapsible)
+  cqDaySection(q, 'main', box);
 
   if (q.subs.length === 0) {
     box.appendChild(cqTypeRow(q, 'Answer type'));
@@ -4429,77 +4456,119 @@ function cqRenderBuilder(parent) {
   box.appendChild(sec);
 
   q.subs.forEach((s, j) => {
+    const sKey = 'sub-' + j;
+    const sOpen = !!cqBuilder.open[sKey];
     const card = document.createElement('div');
     card.className = 'qb-sub';
-    const head = document.createElement('div');
-    head.className = 'qb-sub-head';
-    const nm = document.createElement('input');
-    nm.type = 'text';
-    nm.placeholder = 'Sub-question name, e.g. Focus hours';
-    nm.value = s.label;
-    nm.addEventListener('input', () => { s.label = nm.value; cqPreview(); });
-    head.appendChild(nm);
-    const mkBtn = (txt, fn, dis) => {
+    card.style.marginTop = '8px';
+
+    const mkBtn2 = (txt, fn, dis) => {
       const bt = document.createElement('button');
       bt.type = 'button'; bt.className = 'btn btn-ghost btn-sm'; bt.textContent = txt;
+      bt.style.cssText = 'padding:1px 6px;font-size:0.72rem;';
       if (dis) bt.disabled = true;
-      bt.addEventListener('click', fn);
+      bt.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
       return bt;
     };
-    head.appendChild(mkBtn('▲', () => { [q.subs[j - 1], q.subs[j]] = [q.subs[j], q.subs[j - 1]]; renderSettingsCQCats(); }, j === 0));
-    head.appendChild(mkBtn('▼', () => { [q.subs[j + 1], q.subs[j]] = [q.subs[j], q.subs[j + 1]]; renderSettingsCQCats(); }, j === q.subs.length - 1));
-    head.appendChild(mkBtn('✕', () => { q.subs.splice(j, 1); renderSettingsCQCats(); }));
-    card.appendChild(head);
-    card.appendChild(cqTypeRow(s, 'Answer type'));
+    const toggleSub = () => {
+      const sy = window.scrollY;
+      cqBuilder.open[sKey] = !sOpen;
+      renderSettingsCQCats();
+      window.scrollTo(0, sy);
+    };
 
-    // 📅 Sub-question ke liye weekday filter
-    const sdLab = document.createElement('label');
-    sdLab.className = 'qb-lab';
-    sdLab.textContent = '📅 Show on days (khali = roz)';
-    card.appendChild(sdLab);
-    const sdWrap = document.createElement('div');
-    sdWrap.className = 'day-chips';
-    if (!Array.isArray(s.days)) s.days = [];
-    DAY_NAMES.forEach((nm, d) => {
-      const b3 = document.createElement('button');
-      b3.type = 'button';
-      b3.className = 'day-chip' + (s.days.includes(d) ? ' on' : '');
-      b3.textContent = nm;
-      b3.addEventListener('click', () => { _toggleDay(s.days, d); b3.classList.toggle('on', s.days.includes(d)); });
-      sdWrap.appendChild(b3);
-    });
-    card.appendChild(sdWrap);
+    // ── PILL HEADER (always shown) ──
+    const pill = document.createElement('div');
+    pill.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:20px;cursor:pointer;';
+    const chev = document.createElement('span');
+    chev.style.cssText = 'font-size:0.85rem;color:var(--accent);';
+    chev.textContent = sOpen ? '▾' : '▸';
+    pill.appendChild(chev);
+    const plab = document.createElement('span');
+    plab.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.82rem;';
+    plab.textContent = (s.label || '(sub-question ' + (j + 1) + ')') + '  ·  ' + cqTypeLabel(s.type || 'text');
+    pill.appendChild(plab);
+    pill.appendChild(mkBtn2('▲', () => { [q.subs[j - 1], q.subs[j]] = [q.subs[j], q.subs[j - 1]]; renderSettingsCQCats(); }, j === 0));
+    pill.appendChild(mkBtn2('▼', () => { [q.subs[j + 1], q.subs[j]] = [q.subs[j], q.subs[j + 1]]; renderSettingsCQCats(); }, j === q.subs.length - 1));
+    pill.appendChild(mkBtn2('✕', () => { q.subs.splice(j, 1); renderSettingsCQCats(); }));
+    pill.addEventListener('click', toggleSub);
+    card.appendChild(pill);
 
-    // ↳ Condition sub-questions (sub-question ka sub-question)
-    if (!Array.isArray(s.children)) s.children = [];
-    s.children.forEach((c, k) => {
-      if (!c.cond || !cqCondOpOk(s.type || 'text', c.cond.op)) c.cond = cqDefaultCond(s);
-      const cc = document.createElement('div');
-      cc.className = 'qb-sub qb-child';
-      cc.style.marginTop = '10px';
-      const ch = document.createElement('div');
-      ch.className = 'qb-sub-head';
-      const cn = document.createElement('input');
-      cn.type = 'text';
-      cn.placeholder = 'Condition sub-question name, e.g. Kitne km?';
-      cn.value = c.label || '';
-      cn.addEventListener('input', () => { c.label = cn.value; cqPreview(); });
-      ch.appendChild(cn);
-      ch.appendChild(mkBtn('▲', () => { [s.children[k - 1], s.children[k]] = [s.children[k], s.children[k - 1]]; renderSettingsCQCats(); }, k === 0));
-      ch.appendChild(mkBtn('▼', () => { [s.children[k + 1], s.children[k]] = [s.children[k], s.children[k + 1]]; renderSettingsCQCats(); }, k === s.children.length - 1));
-      ch.appendChild(mkBtn('✕', () => { s.children.splice(k, 1); renderSettingsCQCats(); }));
-      cc.appendChild(ch);
-      cc.appendChild(cqCondRow(s, c));
-      cc.appendChild(cqTypeRow(c, 'Answer type'));
-      card.appendChild(cc);
-    });
-    const addKid = document.createElement('button');
-    addKid.type = 'button';
-    addKid.className = 'btn btn-ghost btn-sm';
-    addKid.style.marginTop = '10px';
-    addKid.textContent = '↳ + Add condition sub-question';
-    addKid.addEventListener('click', () => { s.children.push(cqNewBChild(s)); renderSettingsCQCats(); });
-    card.appendChild(addKid);
+    // ── BODY (only if expanded) ──
+    if (sOpen) {
+      const head = document.createElement('div');
+      head.className = 'qb-sub-head';
+      head.style.marginTop = '8px';
+      const nm = document.createElement('input');
+      nm.type = 'text';
+      nm.placeholder = 'Sub-question name, e.g. Focus hours';
+      nm.value = s.label;
+      nm.addEventListener('input', () => { s.label = nm.value; cqPreview(); });
+      head.appendChild(nm);
+      card.appendChild(head);
+      card.appendChild(cqTypeRow(s, 'Answer type'));
+
+      // 📅 Sub-question ke liye weekday filter (collapsible)
+      cqDaySection(s, sKey + '-days', card);
+
+      // ↳ Condition sub-questions (sub-question ke sub-question)
+      if (!Array.isArray(s.children)) s.children = [];
+      s.children.forEach((c, k) => {
+        if (!c.cond || !cqCondOpOk(s.type || 'text', c.cond.op)) c.cond = cqDefaultCond(s);
+        const cKey = 'child-' + j + '-' + k;
+        const cOpen = !!cqBuilder.open[cKey];
+        const cc = document.createElement('div');
+        cc.className = 'qb-sub qb-child';
+        cc.style.marginTop = '10px';
+
+        const toggleChild = () => {
+          const sy = window.scrollY;
+          cqBuilder.open[cKey] = !cOpen;
+          renderSettingsCQCats();
+          window.scrollTo(0, sy);
+        };
+
+        const cpill = document.createElement('div');
+        cpill.style.cssText = 'display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;cursor:pointer;';
+        const cchev = document.createElement('span');
+        cchev.style.cssText = 'font-size:0.85rem;color:var(--accent2);';
+        cchev.textContent = cOpen ? '▾' : '▸';
+        cpill.appendChild(cchev);
+        const clab = document.createElement('span');
+        clab.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;';
+        clab.textContent = '↳ ' + (c.label || '(child ' + (k + 1) + ')') + '  ·  ' + cqTypeLabel(c.type || 'text');
+        cpill.appendChild(clab);
+        cpill.appendChild(mkBtn2('▲', () => { [s.children[k - 1], s.children[k]] = [s.children[k], s.children[k - 1]]; renderSettingsCQCats(); }, k === 0));
+        cpill.appendChild(mkBtn2('▼', () => { [s.children[k + 1], s.children[k]] = [s.children[k], s.children[k + 1]]; renderSettingsCQCats(); }, k === s.children.length - 1));
+        cpill.appendChild(mkBtn2('✕', () => { s.children.splice(k, 1); renderSettingsCQCats(); }));
+        cpill.addEventListener('click', toggleChild);
+        cc.appendChild(cpill);
+
+        if (cOpen) {
+          const ch = document.createElement('div');
+          ch.className = 'qb-sub-head';
+          ch.style.marginTop = '8px';
+          const cn = document.createElement('input');
+          cn.type = 'text';
+          cn.placeholder = 'Condition sub-question name, e.g. Kitne km?';
+          cn.value = c.label || '';
+          cn.addEventListener('input', () => { c.label = cn.value; cqPreview(); });
+          ch.appendChild(cn);
+          cc.appendChild(ch);
+          cc.appendChild(cqCondRow(s, c));
+          cc.appendChild(cqTypeRow(c, 'Answer type'));
+          cqDaySection(c, cKey + '-days', cc);
+        }
+        card.appendChild(cc);
+      });
+      const addKid = document.createElement('button');
+      addKid.type = 'button';
+      addKid.className = 'btn btn-ghost btn-sm';
+      addKid.style.marginTop = '10px';
+      addKid.textContent = '↳ + Add condition sub-question';
+      addKid.addEventListener('click', () => { s.children.push(cqNewBChild(s)); renderSettingsCQCats(); });
+      card.appendChild(addKid);
+    }
     box.appendChild(card);
   });
 
