@@ -1111,9 +1111,6 @@ if(_lockEnabled())lockOpen('unlock',null);
     <button class="nav-item active" onclick="showPage('new-entry')">
       <span class="icon">✏️</span><span>New Entry</span>
     </button>
-    <button class="nav-item" onclick="showPage('entries')">
-      <span class="icon">📖</span><span>All Entries</span>
-    </button>
     <button class="nav-item" onclick="showPage('favourites')">
       <span class="icon">⭐</span><span>Favourites</span>
     </button>
@@ -1122,7 +1119,7 @@ if(_lockEnabled())lockOpen('unlock',null);
     </button>
 
     <button class="nav-item" onclick="showPage('search')">
-      <span class="icon">🔍</span><span>Search</span>
+      <span class="icon">📖</span><span>Entries</span>
     </button>
     <button class="nav-item" onclick="showPage('stats')">
       <span class="icon">📊</span><span>Statistics</span>
@@ -1152,11 +1149,10 @@ if(_lockEnabled())lockOpen('unlock',null);
 <!-- BOTTOM NAV (mobile) -->
 <nav id="bottom-nav">
   <button class="bnav-item active" onclick="showPage('new-entry')" id="bnav-new-entry"><span class="bicon">✏️</span><span>Write</span></button>
-  <button class="bnav-item" onclick="showPage('entries')" id="bnav-entries"><span class="bicon">📖</span><span>Entries</span></button>
   <button class="bnav-item" onclick="showPage('favourites')" id="bnav-favourites"><span class="bicon">⭐</span><span>Stars</span></button>
   <button class="bnav-item" onclick="showPage('eras')" id="bnav-eras"><span class="bicon">🗓️</span><span>Eras</span></button>
 
-  <button class="bnav-item" onclick="showPage('search')" id="bnav-search"><span class="bicon">🔍</span><span>Search</span></button>
+  <button class="bnav-item" onclick="showPage('search')" id="bnav-search"><span class="bicon">📖</span><span>Entries</span></button>
   <button class="bnav-item" onclick="showPage('stats')" id="bnav-stats"><span class="bicon">📊</span><span>Stats</span></button>
   <button class="bnav-item" onclick="showPage('braindump')" id="bnav-braindump"><span class="bicon">🧠</span><span>Capture</span></button>
   <button class="bnav-item" onclick="showPage('other')" id="bnav-other"><span class="bicon">🗂️</span><span>Other</span></button>
@@ -1238,20 +1234,6 @@ if(_lockEnabled())lockOpen('unlock',null);
   </div>
 
   <!-- ======= ALL ENTRIES PAGE ======= -->
-  <div class="page" id="page-entries">
-    <div class="section-header">
-      <h2>All Entries</h2>
-      <button class="btn btn-outline" onclick="showPage('new-entry')">+ New Entry</button>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <label for="entries-era-filter" style="font-size:0.8rem;font-weight:600;color:var(--text2);">🗓️ Era:</label>
-      <select id="entries-era-filter" onchange="renderEntriesList()" style="padding:6px 10px;border-radius:8px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);font-size:0.85rem;">
-        <option value="">All Eras</option>
-      </select>
-    </div>
-    <div id="entries-list-container"></div>
-  </div>
-
   <!-- ======= QUESTIONS PAGE ======= -->
 
 
@@ -1340,7 +1322,7 @@ if(_lockEnabled())lockOpen('unlock',null);
 
   <!-- ======= SEARCH PAGE ======= -->
   <div class="page" id="page-search">
-    <div class="section-header"><h2>Search Entries</h2></div>
+    <div class="section-header"><h2>Entries</h2></div>
     <div class="search-bar-wrap">
       <span class="search-icon">🔍</span>
       <input type="text" id="search-q" placeholder="Search by keyword, title, tag…" oninput="doSearch()">
@@ -1351,6 +1333,9 @@ if(_lockEnabled())lockOpen('unlock',null);
       <input type="date" id="filter-date-from" onchange="doSearch()" title="From date">
       <input type="date" id="filter-date-to" onchange="doSearch()" title="To date">
       <button class="btn btn-outline btn-sm" onclick="clearSearch()">Clear Filters</button>
+    </div>
+    <div id="search-download-wrap" style="display:none;margin-bottom:14px;">
+      <button class="btn btn-primary" id="search-download-btn" onclick="downloadFilteredEntries()">⬇ Download entries</button>
     </div>
     <div id="search-results"></div>
   </div>
@@ -3056,11 +3041,11 @@ function showPage(name) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const page = document.getElementById('page-' + name);
   if (page) page.classList.add('active');
-  const navIdx = ['new-entry','entries','favourites','eras','search','stats','braindump','other','backup','settings'];
+  const navIdx = ['new-entry','favourites','eras','search','stats','braindump','other','backup','settings'];
   const navItems = document.querySelectorAll('.nav-item');
   const idx = navIdx.indexOf(name);
   if (idx >= 0 && navItems[idx]) navItems[idx].classList.add('active');
-  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'Search','stats':'Statistics','braindump':'🧠 Thought Capture','other':'🗂️ Other','backup':'Backup & Restore','settings':'Settings'};
+  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'📖 Entries','stats':'Statistics','braindump':'🧠 Thought Capture','other':'🗂️ Other','backup':'Backup & Restore','settings':'Settings'};
   document.getElementById('page-title').textContent = titles[name] || name;
   currentPage = name;
   // sync bottom nav
@@ -3071,8 +3056,7 @@ function showPage(name) {
 }
 
 function refreshPage() {
-  if (currentPage === 'entries') renderEntriesList();
-  if (currentPage === 'favourites') renderFavouritesList();
+    if (currentPage === 'favourites') renderFavouritesList();
   if (currentPage === 'eras') renderEraCurrentView();
   if (currentPage === 'stats') renderStats();
   if (currentPage === 'braindump') renderBDList();
@@ -4811,6 +4795,11 @@ function doSearch() {
   if (from) results = results.filter(e => new Date(e.date) >= new Date(from));
   if (to) results = results.filter(e => new Date(e.date) <= new Date(to + 'T23:59:59'));
 
+  window._searchResults = results;
+  const hasFilter = !!(q || mood || cat || from || to);
+  const dlWrap = document.getElementById('search-download-wrap');
+  if (dlWrap) dlWrap.style.display = (hasFilter && results.length > 0) ? 'block' : 'none';
+
   const container = document.getElementById('search-results');
   if (!container) return;
   if (results.length === 0) {
@@ -4819,6 +4808,27 @@ function doSearch() {
   }
   container.innerHTML = `<p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">${results.length} result${results.length!==1?'s':''} found</p>`;
   results.forEach(e => container.appendChild(makeEntryCard(e, false)));
+}
+
+// Filter lagne ke baad jo entries dikh rahi hain, wo sab alag-alag /sdcard/ me (title ke naam se) save hoti hain
+async function downloadFilteredEntries() {
+  const list = window._searchResults || [];
+  if (!list.length) { showToast('⚠️ Koi entry nahi hai'); return; }
+  const btn = document.getElementById('search-download-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(`${FLASK_API}/export_entries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries: list })
+    });
+    const d = await r.json();
+    if (d.status === 'ok') showToast('✅ Entry saved');
+    else showToast('⚠️ Save error: ' + (d.error || 'unknown'));
+  } catch (e) {
+    showToast('⚠️ Save fail: ' + (e.message || e));
+  }
+  if (btn) btn.disabled = false;
 }
 
 function clearSearch() {

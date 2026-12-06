@@ -180,6 +180,43 @@ def save_entry():
         'rclone': rclone_result
     })
 
+EXPORT_DIR = '/sdcard/'
+
+@app.route('/export_entries', methods=['POST'])
+def export_entries():
+    """Filtered entries ko alag-alag files me (title ke naam se) /sdcard/ me save karo"""
+    data = request.json or {}
+    entries = data.get('entries', [])
+    if not entries:
+        return jsonify({'error': 'Entries nahi mili!'}), 400
+    try:
+        os.makedirs(EXPORT_DIR, exist_ok=True)
+    except Exception as e:
+        return jsonify({'error': f'Folder nahi bana: {str(e)}'}), 500
+
+    import re
+    used = set()
+    saved = []
+    for e in entries:
+        title = (e.get('title') or 'entry').strip()
+        base = re.sub(r'[\/:*?"<>|\r\n\t]+', '_', title).strip(' .')[:80] or 'entry'
+        name = base + '.json'
+        if name.lower() in used:
+            date_str = (e.get('date') or '')[:10]
+            name = f"{base}_{date_str}.json" if date_str else name
+        n = 2
+        while name.lower() in used:
+            name = f"{base}_{n}.json"
+            n += 1
+        used.add(name.lower())
+        try:
+            with open(os.path.join(EXPORT_DIR, name), 'w', encoding='utf-8') as f:
+                f.write(json.dumps(e, indent=2, ensure_ascii=False))
+            saved.append(name)
+        except Exception as ex:
+            return jsonify({'error': f'{name}: {str(ex)}', 'saved': saved}), 500
+    return jsonify({'status': 'ok', 'count': len(saved), 'files': saved, 'dir': EXPORT_DIR})
+
 @app.route('/save_all', methods=['POST'])
 def save_all():
     """Sari entries ek JSON file mein save karo + sync"""
