@@ -659,6 +659,8 @@
   .qb-child { border-left: 3px solid var(--accent); }
   .qf-group { display: flex; flex-direction: column; gap: 14px; }
   .qf-gl { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text2); margin-bottom: 6px; }
+  .qf-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 8px 10px; background: var(--surface); border: 1px dashed var(--border); border-left: 3px solid var(--accent2, var(--accent)); border-radius: 8px; font-size: 0.84rem; line-height: 1.45; color: var(--text2); white-space: pre-wrap; word-break: break-word; }
+  .qf-note > span:last-child { flex: 1; min-width: 0; user-select: text; }
   .qb-gfield { border: none; border-left: 3px solid var(--accent2, var(--accent)); border-radius: 0; padding: 2px 0 8px 8px; margin-top: 12px; background: transparent; }
   .qb-gfield .qb-gfield { padding-left: 6px; }
   .qf-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -1624,6 +1626,16 @@ if(_lockEnabled())lockOpen('unlock',null);
     <div class="settings-section">
       <h3>💬 Custom Questions (Per Category)</h3>
       <p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">Har category ke liye alag questions set karein — write entry mein category choose karte hi woh questions dikhengi</p>
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="cqCopyFormat()">📋 Copy format</button>
+          <span style="font-size:0.76rem;color:var(--text2);flex:1;min-width:160px;">Entries ka answer format. AI ko analysis se pehle paste kar do.</span>
+        </div>
+        <details style="margin-top:8px;">
+          <summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Kya copy hoga (dekho)</summary>
+          <pre id="cq-format-preview" style="white-space:pre-wrap;word-break:break-word;font-size:0.74rem;line-height:1.5;color:var(--text2);margin:8px 0 0;font-family:var(--font-mono);"></pre>
+        </details>
+      </div>
       <div id="settings-cq-cat-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
       <div id="settings-cq-panel"></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
@@ -3325,7 +3337,7 @@ async function applyDefaultCategory() {
 function qObj(q) { return (q && typeof q === 'object') ? q : { text: String(q == null ? '' : q), type: 'text' }; }
 function qText(q) { return (q && typeof q === 'object') ? String(q.text || '') : String(q == null ? '' : q); }
 function _qfNum(v, dflt) { const n = parseFloat(v); return isNaN(n) ? dflt : n; }
-function cqTypeLabel(t) { const x = CQ_TYPES.find(c => c.v === t); return x ? x.label : 'Text'; }
+function cqTypeLabel(t) { if (t === 'note') return 'Note'; const x = CQ_TYPES.find(c => c.v === t); return x ? x.label : 'Text'; }
 
 // Builds one answer widget. Returns { el, get(), set(raw), text(), focus() }
 //   get()  -> raw value (used to restore drafts)
@@ -3588,11 +3600,31 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
   wrap.className = 'qf-wrap';
   const dow = _todayDow();
   const chg = function () { refresh(); onChange(); };
+  // Sirf notes hain (koi asli sub-question nahi) -> question ka apna field + notes
+  const realSubs = subs.filter(s => s && s.type !== 'note');
+  const mainFld = realSubs.length === 0
+    ? buildQField(qo, { onChange: chg, textId: 'cq-ans-' + i, textHeight: (state.settings.cqHeight || 90) })
+    : null;
+  const noteStr = (n) => '[Note: ' + String(n.spec.text || '').replace(/\s+/g, ' ').trim() + ']';
 
   // Recursive: har sub-question ke children, un children ke bhi children ... (koi limit nahi)
   const allNodes = [];
   function mk(spec, path, parent, container) {
     const depth = path.length - 1;
+    if (spec.type === 'note') {
+      // Read-only note: dikhta hai, edit nahi hota, entry ke saath save hota hai
+      const nb = document.createElement('div');
+      nb.className = 'qf-note';
+      if (depth > 0) nb.style.display = 'none';
+      const ic = document.createElement('span');
+      ic.textContent = '📝';
+      const tx = document.createElement('span');
+      tx.textContent = spec.text || '';
+      nb.appendChild(ic); nb.appendChild(tx);
+      container.appendChild(nb);
+      return { spec: spec, fld: null, box: nb, hidden: depth > 0, parent: parent, kids: [], isNote: true,
+               collapsed: false, paintSum: function () {}, setCollapsed: function () {} };
+    }
     const box = document.createElement('div');
     box.className = depth === 0 ? 'qf-sub' : 'qf-child';
     if (depth > 0) box.style.display = 'none';
@@ -3655,21 +3687,22 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
     allBtn.textContent = allCollapsed ? '⊞ Expand all' : '⊟ Collapse all';
   });
   tools.appendChild(allBtn);
-  wrap.appendChild(tools);
   const roots = subs.map((s, j) => mk(s, [j], null, wrap));
+  if (allNodes.length) wrap.insertBefore(tools, wrap.firstChild);
+  if (mainFld) wrap.appendChild(mainFld.el);
 
   // Flat order = level by level (BFS) -> purane drafts (sub, phir child) ke saath compatible
   const flat = [];
   let level = roots;
   while (level.length) {
-    level.forEach(n => flat.push(n.fld));
+    level.forEach(n => { if (!n.isNote) flat.push(n.fld); });
     level = level.reduce((a, n) => a.concat(n.kids), []);
   }
 
   function upd(n, parentHidden) {
     const days = Array.isArray(n.spec.days) ? n.spec.days : [];
     const dayHide = !wopts.noDayFilter && days.length > 0 && !days.includes(dow);
-    const condFail = n.parent ? !cqCondMet(n.spec.cond, n.parent.spec, n.parent.fld) : false;
+    const condFail = (n.parent && !n.isNote) ? !cqCondMet(n.spec.cond, n.parent.spec, n.parent.fld) : false;
     n.hidden = parentHidden || dayHide || condFail;
     n.box.style.display = n.hidden ? 'none' : '';
     if (n.collapsed) n.paintSum();
@@ -3680,17 +3713,25 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
 
   return {
     el: wrap,
-    get: () => flat.map(x => x.get()),
-    set: r => { if (Array.isArray(r)) flat.forEach((x, j) => x.set(r[j])); refresh(); },
+    get: () => mainFld ? mainFld.get() : flat.map(x => x.get()),
+    set: r => { if (mainFld) mainFld.set(r); else if (Array.isArray(r)) flat.forEach((x, j) => x.set(r[j])); refresh(); },
     // hidden (day ya condition poori na hone wale, aur unke saare neeche wale) sub-questions save nahi hote
     text: () => {
       // Hierarchy saaf rakhta hai:  Label: answer -> (follow-up: answer | follow-up: answer)
+      // Notes [Note: ...] sirf tab save hote hain jab usi question me koi asli answer ho.
       const lbl = (sp) => String(sp.label || '').replace(/[:：]\s*$/, '');
+      if (mainFld) {
+        const t = mainFld.text();
+        if (!t) return '';
+        return [t].concat(roots.filter(n => !n.hidden).map(noteStr)).join(' | ');
+      }
       const walk = (n) => {
-        if (n.hidden) return '';
+        if (n.hidden) return { s: '', real: false };
+        if (n.isNote) return { s: noteStr(n), real: false };
         const t = n.fld.text();
-        const kids = n.kids.map(walk).filter(Boolean);
-        if (!t && !kids.length) return '';
+        const kids = n.kids.map(walk).filter(r => r.s);
+        const real = !!t || kids.some(r => r.real);
+        if (!real) return { s: '', real: false };
         let cs = '';
         if (n.parent && n.spec.cond) {
           const c = n.spec.cond, pl = lbl(n.parent.spec), v = c.value;
@@ -3700,10 +3741,12 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
              : ' [if ' + pl + ' ' + (sym[c.op] || '=') + ' ' + v + ']';
         }
         let s = lbl(n.spec) + cs + ': ' + (t || '(no answer)');
-        if (kids.length) s += ' -> (' + kids.join(' | ') + ')';
-        return s;
+        if (kids.length) s += ' -> (' + kids.map(r => r.s).join(' | ') + ')';
+        return { s: s, real: true };
       };
-      return roots.map(walk).filter(Boolean).join(' | ');
+      const res = roots.map(walk).filter(r => r.s);
+      if (!res.some(r => r.real)) return '';
+      return res.map(r => r.s).join(' | ');
     },
     focus: function () {}
   };
@@ -4179,6 +4222,7 @@ function cqToBuilder(q) {
   });
   // sub-question / condition sub-question (kisi bhi depth ka)
   const node = (s, withCond) => {
+    if (s.type === 'note') return { type: 'note', text: s.text || '', days: Array.isArray(s.days) ? [...s.days] : [], children: [] };
     const n = Object.assign({ label: s.label || '', days: Array.isArray(s.days) ? [...s.days] : [] }, base(s), {
       children: (s.children || []).map(c => node(c, true))
     });
@@ -4192,6 +4236,13 @@ function cqToBuilder(q) {
 
 // builder state -> clean saved spec (or an error message)
 function cqCleanField(s, isSub) {
+  if (isSub && s.type === 'note') {
+    const text = (s.text || '').trim();
+    if (!text) return { err: 'Note khali hai. Likho ya hata do.' };
+    const no = { type: 'note', text: text };
+    if (s.days && s.days.length && s.days.length < 7) no.days = [...s.days].sort((a, b) => a - b);
+    return { spec: no };
+  }
   const type = s.type || 'text';
   const o = { type: type };
   if (isSub) {
@@ -4240,6 +4291,7 @@ function cqCleanField(s, isSub) {
     for (const c of s.children) {
       const r = cqCleanField(c, true);
       if (r.err) return r;
+      if (c.type === 'note') { kids.push(r.spec); continue; }
       const cd = c.cond || cqDefaultCond(s);
       const pt = s.type || 'text';
       if (!cqCondOpOk(pt, cd.op)) return { err: 'Condition galat hai: "' + r.spec.label + '".' };
@@ -4259,7 +4311,8 @@ function cqCleanField(s, isSub) {
 function cqBuildFinal(bq) {
   const text = (bq.text || '').trim();
   if (!text) return { err: 'Write the question first.' };
-  if (bq.subs.length) {
+  const realSubs = bq.subs.filter(s => s.type !== 'note');
+  if (realSubs.length) {
     const subs = [];
     for (const s of bq.subs) {
       const r = cqCleanField(s, true);
@@ -4272,10 +4325,17 @@ function cqBuildFinal(bq) {
   }
   const r = cqCleanField(bq, false);
   if (r.err) return r;
+  const noteSpecs = [];
+  for (const s of bq.subs) {
+    const nr = cqCleanField(s, true);
+    if (nr.err) return nr;
+    noteSpecs.push(nr.spec);
+  }
   const _days = (bq.days && bq.days.length && bq.days.length < 7) ? [...bq.days].sort((a, b) => a - b) : null;
-  if (r.spec.type === 'text' && !_days) return { q: text };          // plain text question stays a plain string
+  if (r.spec.type === 'text' && !_days && !noteSpecs.length) return { q: text };          // plain text question stays a plain string
   const out = Object.assign({ text: text }, r.spec);
   if (_days) out.days = _days;
+  if (noteSpecs.length) out.subs = noteSpecs;
   return { q: out };
 }
 
@@ -4290,21 +4350,65 @@ function cqCountKids(s) { return (s.children || []).reduce((n, c) => n + 1 + cqC
 function _cqMetaCore(q) {
   const o = qObj(q);
   let m = '';
-  if (o.subs && o.subs.length) {
-    m = o.subs.length + ' sub-question' + (o.subs.length > 1 ? 's' : '') + ': ' +
-        o.subs.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')' + (s.days && s.days.length ? ' 📅' + _daysLabel(s.days) : '') + (s.children && s.children.length ? ' ↳' + cqCountKids(s) : '')).join(', ');
+  const _real = (o.subs || []).filter(s => s.type !== 'note');
+  const _notes = (o.subs || []).length - _real.length;
+  const _noteTxt = _notes ? '📝 ' + _notes + ' note' + (_notes > 1 ? 's' : '') : '';
+  if (_real.length) {
+    m = _real.length + ' sub-question' + (_real.length > 1 ? 's' : '') + ': ' +
+        _real.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')' + (s.days && s.days.length ? ' 📅' + _daysLabel(s.days) : '') + (s.children && s.children.length ? ' ↳' + cqCountKids(s) : '')).join(', ') + (_noteTxt ? ' · ' + _noteTxt : '');
   } else {
     const t = o.type || 'text';
-    if (t === 'text') return '';
+    if (t === 'text') return _noteTxt;
     m = cqTypeLabel(t);
     if (t === 'slider' || t === 'number') {
       if (o.min !== undefined || o.max !== undefined) m += ' ' + (o.min !== undefined ? o.min : '') + '–' + (o.max !== undefined ? o.max : '');
       if (o.unit) m += ' ' + o.unit;
     }
     if (t === 'choice' || t === 'multi') m += ': ' + (o.options || []).join(', ');
+    if (_noteTxt) m += ' · ' + _noteTxt;
   }
   return m.length > 160 ? m.slice(0, 157) + '…' : m;
 }
+
+// Format guide: AI ko entries ka answer format samjhane ke liye (Settings -> Copy format)
+const CQ_FORMAT_GUIDE = [
+  'JOURNAL ANSWER FORMAT GUIDE (read this before analysing my entries)',
+  '',
+  'Each custom question in an entry is stored as "Q: <question>" and "A: <answer line>". How to read the answer line:',
+  '- "Label: value" = one sub-question and my answer to it. Sub-questions on the same level are separated by " | ".',
+  '- "X: answer -> ( ... )" = everything inside the brackets are follow-up questions that belong to X. They were asked only because of my answer to X.',
+  '- "Y [if X = Yes]" = the condition on X that made Y appear. Operators: =, >, >=, <, <=, "includes" (a multi-select contains that option), "is answered".',
+  '- "{Field: value; Field: value}" = one combined answer with several fields, e.g. {Exercise: Push-ups; Reps: 20; Sets: 3}.',
+  '- "#1 {...} #2 {...}" = the same combined answer repeated, one {...} per row (e.g. several exercises in one entry).',
+  '- "[Note: ...]" = a fixed note I wrote for you about that exact question or block. It is context for you, not my answer.',
+  '- A number or slider value is just the number I entered. "(out of N)" appears only on rating scales, and then N is the scale maximum. A unit (km, reps, hrs) is written after the number.',
+  '- Questions or follow-ups that I did not answer, or that were hidden (weekday filter or condition not met), are not saved. A missing item means "not asked / not answered", not zero.',
+  '',
+  'Example answer line:',
+  '[Note: Warmup count nahi hota] | Exercise?: Yes -> (Kya? [if Exercise? = Yes]: Run -> (Km [if Kya? = Run]: 6 km -> (Pace [if Km >= 5]: fast))) | Mood: 7 (out of 10)',
+  'Reading: a note about warmup; I did exercise today; the type was Run (asked because Exercise = Yes); distance 6 km (asked because type = Run); pace was fast (asked because km >= 5); mood 7 on a scale of 10.'
+].join('\n');
+function cqCopyFormat() {
+  const done = () => showToast('✅ Format copied! Ab AI me paste kar do');
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = CQ_FORMAT_GUIDE;
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    if (ok) done(); else showToast('⚠️ Copy nahi hua. "Kya copy hoga" kholkar text select karke copy karo');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(CQ_FORMAT_GUIDE).then(done, fallback);
+  } else fallback();
+}
+(function () {
+  const fill = () => { const el = document.getElementById('cq-format-preview'); if (el) el.textContent = CQ_FORMAT_GUIDE; };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
+})();
 
 function cqRefreshForm() {
   if (document.getElementById('entry-category')?.value === activeCQCat) renderCustomQuestionsForm();
@@ -4409,7 +4513,7 @@ function cqTypeRow(spec, labelTxt) {
     if (spec.type === 'group' && (!Array.isArray(spec.fields) || !spec.fields.length)) {
       spec.fields = [cqNewBField('choice'), cqNewBField('slider')];
     }
-    if (Array.isArray(spec.children)) spec.children.forEach(c => { c.cond = cqDefaultCond(spec); });
+    if (Array.isArray(spec.children)) spec.children.forEach(c => { if (c.type !== 'note') c.cond = cqDefaultCond(spec); });
     renderSettingsCQCats();
   });
   wrap.appendChild(lab);
@@ -4467,7 +4571,7 @@ function cqCfgEl(spec) {
     ta.addEventListener('change', () => {
       if (spec.children && spec.children.length) {
         const o = cqParentOptions(spec);
-        spec.children.forEach(c => { if (!c.cond || !o.includes(c.cond.value)) c.cond = cqDefaultCond(spec); });
+        spec.children.forEach(c => { if (c.type !== 'note' && (!c.cond || !o.includes(c.cond.value))) c.cond = cqDefaultCond(spec); });
         renderSettingsCQCats();
       }
     });
@@ -4633,12 +4737,58 @@ function cqMkBtn(txt, fn, dis) {
   bt.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
   return bt;
 }
+function cqNewBNote() { return { type: 'note', text: '', days: [], children: [] }; }
+function cqRenderNoteCard(node, key, isOpen, depth, container, siblings, idx) {
+  node.children = [];
+  const card = document.createElement('div');
+  card.className = 'qb-sub';
+  card.style.marginTop = depth === 0 ? '8px' : '6px';
+  if (depth > 0) card.style.marginLeft = Math.min(depth, 3) * 6 + 'px';
+  const pill = document.createElement('div');
+  pill.style.cssText = 'display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--surface);border:1px dashed var(--border);border-radius:20px;cursor:pointer;';
+  const chev = document.createElement('span');
+  chev.style.cssText = 'font-size:0.85rem;color:var(--accent2, var(--accent));';
+  chev.textContent = isOpen ? '▾' : '▸';
+  pill.appendChild(chev);
+  const pl = document.createElement('span');
+  pl.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;';
+  const tt = (node.text || '').replace(/\s+/g, ' ').trim();
+  pl.textContent = '📝 ' + (tt ? (tt.length > 40 ? tt.slice(0, 40) + '…' : tt) : '(empty note)') + (node.days && node.days.length && node.days.length < 7 ? '  ·  📅' + _daysLabel(node.days) : '');
+  pill.appendChild(pl);
+  pill.appendChild(cqMkBtn('▲', () => { [siblings[idx - 1], siblings[idx]] = [siblings[idx], siblings[idx - 1]]; renderSettingsCQCats(); }, idx === 0));
+  pill.appendChild(cqMkBtn('▼', () => { [siblings[idx + 1], siblings[idx]] = [siblings[idx], siblings[idx + 1]]; renderSettingsCQCats(); }, idx === siblings.length - 1));
+  pill.appendChild(cqMkBtn('✕', () => { siblings.splice(idx, 1); renderSettingsCQCats(); }));
+  pill.addEventListener('click', () => {
+    const sy = window.scrollY;
+    cqBuilder.open[key] = !isOpen;
+    renderSettingsCQCats();
+    window.scrollTo(0, sy);
+  });
+  card.appendChild(pill);
+  if (isOpen) {
+    const hint = document.createElement('span');
+    hint.className = 'qb-hint';
+    hint.style.cssText = 'display:block;margin-top:8px;';
+    hint.textContent = 'Ye note Write entry me sirf dikhega (edit nahi hoga) aur entry ke saath save hoga, taaki AI ko is jagah ke baare me jaankari mile.';
+    card.appendChild(hint);
+    const ta = document.createElement('textarea');
+    ta.rows = 3;
+    ta.placeholder = 'Note likho (AI ke liye info)…';
+    ta.value = node.text || '';
+    ta.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px;';
+    ta.addEventListener('input', () => { node.text = ta.value; cqPreview(); });
+    card.appendChild(ta);
+    cqDaySection(node, key + '-days', card);
+  }
+  container.appendChild(card);
+}
 function cqRenderNode(node, parent, path, container, siblings, idx, trail) {
   trail = trail || [];
   const depth = path.length - 1;
   const key = 'n-' + path.join('-');
   const isOpen = !!cqBuilder.open[key];
   const numTxt = path.map(n => n + 1).join('.');
+  if (node.type === 'note') { cqRenderNoteCard(node, key, isOpen, depth, container, siblings, idx); return; }
   if (parent && (!node.cond || !cqCondOpOk(parent.type || 'text', node.cond.op))) node.cond = cqDefaultCond(parent);
   if (!Array.isArray(node.children)) node.children = [];
 
@@ -4691,16 +4841,29 @@ function cqRenderNode(node, parent, path, container, siblings, idx, trail) {
     card.appendChild(cqTypeRow(node, 'Answer type'));
     // 📅 Is level ke liye bhi weekday filter
     cqDaySection(node, key + '-days', card);
+    const addRow = document.createElement('div');
+    addRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
     const addKid = document.createElement('button');
     addKid.type = 'button';
     addKid.className = 'btn btn-ghost btn-sm';
-    addKid.style.marginTop = '10px';
     addKid.textContent = '↳ + Add condition sub-question';
     addKid.addEventListener('click', () => {
       node.children.push(cqNewBChild(node));
       renderSettingsCQCats();
     });
-    card.appendChild(addKid);
+    addRow.appendChild(addKid);
+    const addNt = document.createElement('button');
+    addNt.type = 'button';
+    addNt.className = 'btn btn-ghost btn-sm';
+    addNt.textContent = '📝 + Add note';
+    addNt.addEventListener('click', () => {
+      const nn = cqNewBNote();
+      node.children.push(nn);
+      cqBuilder.open['n-' + path.join('-') + '-' + (node.children.length - 1)] = true;
+      renderSettingsCQCats();
+    });
+    addRow.appendChild(addNt);
+    card.appendChild(addRow);
   }
   container.appendChild(card);
   // Condition sub-questions parent ke neeche, same width me (nesting se chaudai kam nahi hoti)
@@ -4776,7 +4939,7 @@ function cqRenderBuilder(parent) {
   // 📅 Kin dino ye question dikhe (collapsible)
   cqDaySection(q, 'main', box);
 
-  if (q.subs.length === 0) {
+  if (q.subs.filter(s => s.type !== 'note').length === 0) {
     box.appendChild(cqTypeRow(q, 'Answer type'));
   } else {
     const note = document.createElement('div');
@@ -4799,6 +4962,17 @@ function cqRenderBuilder(parent) {
   addSub.textContent = '+ Add sub-question';
   addSub.addEventListener('click', () => { q.subs.push(cqNewBSub()); renderSettingsCQCats(); });
   box.appendChild(addSub);
+  const addNoteQ = document.createElement('button');
+  addNoteQ.type = 'button';
+  addNoteQ.className = 'btn btn-outline btn-sm';
+  addNoteQ.style.marginLeft = '8px';
+  addNoteQ.textContent = '📝 + Add note';
+  addNoteQ.addEventListener('click', () => {
+    q.subs.push(cqNewBNote());
+    cqBuilder.open['n-' + (q.subs.length - 1)] = true;
+    renderSettingsCQCats();
+  });
+  box.appendChild(addNoteQ);
 
   // (Preview ab upar ke "👁 Preview" button se dikhta hai, neeche inline nahi)
   cqPreviewEl = null;
@@ -5652,7 +5826,7 @@ function entryToTxt(entry) {
   out += `WRITING TIME: ${formatTime(entry.writingTime||0)}\n`;
   if (entry.cqAnswers && Object.keys(entry.cqAnswers).length > 0) {
     out += '\n--- CUSTOM QUESTIONS ---\n';
-    out += 'FORMAT GUIDE: "X: answer -> (Y [if X = answer]: answer | Z: answer)" = Y and Z are follow-up questions of X; the [if ...] part is the condition on X that made Y appear. "{Field: value; Field: value}" = one combined answer with several fields. "#1 {...} #2 {...}" = the same combined answer repeated (rows). A slider/number value is just the number the person entered; "(out of N)" appears only for rating scales and then N is the scale maximum.\n';
+    out += 'FORMAT GUIDE: "X: answer -> (Y [if X = answer]: answer | Z: answer)" = Y and Z are follow-up questions of X; the [if ...] part is the condition on X that made Y appear. "{Field: value; Field: value}" = one combined answer with several fields. "#1 {...} #2 {...}" = the same combined answer repeated (rows). "[Note: ...]" = a fixed note the user wrote for you (the AI) about that exact question/block; it is context, not an answer. A slider/number value is just the number the person entered; "(out of N)" appears only for rating scales and then N is the scale maximum.\n';
     for (const [q, a] of Object.entries(entry.cqAnswers)) {
       if (a) out += `Q: ${q}\nA: ${a}\n`;
     }
