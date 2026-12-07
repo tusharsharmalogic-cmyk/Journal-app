@@ -657,6 +657,15 @@
   .qf-sub { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
   .qf-child { margin-top: 12px; margin-left: 8px; padding: 10px 0 0 12px; border-left: 3px solid var(--accent); }
   .qb-child { margin-left: 14px; border-left: 3px solid var(--accent); }
+  .qf-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .qf-head .qf-label { margin: 0; flex: 1; min-width: 0; }
+  .qf-chev { font-size: 0.85rem; color: var(--accent); width: 14px; flex-shrink: 0; }
+  .qf-sum { font-size: 0.78rem; color: var(--accent); font-weight: 600; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+  .qf-sum.empty { color: var(--text2); font-weight: 400; }
+  .qf-body { margin-top: 8px; }
+  .qf-tools { display: flex; justify-content: flex-end; }
+  .qf-child .qf-child { margin-left: 2px; padding-left: 9px; }
+  .qb-child .qb-child { margin-left: 8px; }
   .qb-cond { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8rem; color: var(--text2); margin: 8px 0; }
   .qb-cond select, .qb-cond input { width: auto; min-width: 90px; }
   .qf-label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text); margin-bottom: 8px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
@@ -3488,73 +3497,112 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
   const wrap = document.createElement('div');
   wrap.className = 'qf-wrap';
   const dow = _todayDow();
-  const parents = [];
   const chg = function () { refresh(); onChange(); };
 
-  subs.forEach((s, j) => {
+  // Recursive: har sub-question ke children, un children ke bhi children ... (koi limit nahi)
+  const allNodes = [];
+  function mk(spec, path, parent, container) {
+    const depth = path.length - 1;
     const box = document.createElement('div');
-    box.className = 'qf-sub';
+    box.className = depth === 0 ? 'qf-sub' : 'qf-child';
+    if (depth > 0) box.style.display = 'none';
+
+    // Header: tap karke collapse/expand; collapse hone par answer ka summary dikhta hai
+    const head = document.createElement('div');
+    head.className = 'qf-head';
+    const chev = document.createElement('span');
+    chev.className = 'qf-chev';
+    chev.textContent = '▾';
     const lab = document.createElement('span');
     lab.className = 'qf-label';
-    lab.textContent = s.label || ('Part ' + (j + 1));
-    box.appendChild(lab);
-    const fld = buildQField(s, { onChange: chg, textId: 'cqs-' + i + '-' + j, textHeight: 60 });
-    box.appendChild(fld.el);
-    wrap.appendChild(box);
-    const P = { spec: s, fld: fld, box: box, hidden: false, kids: [] };
-    (Array.isArray(s.children) ? s.children : []).forEach((c, k) => {
-      const cb = document.createElement('div');
-      cb.className = 'qf-child';
-      cb.style.display = 'none';
-      const cl = document.createElement('span');
-      cl.className = 'qf-label';
-      cl.textContent = c.label || ('Part ' + (j + 1) + '.' + (k + 1));
-      cb.appendChild(cl);
-      const cf = buildQField(c, { onChange: chg, textId: 'cqc-' + i + '-' + j + '-' + k, textHeight: 60 });
-      cb.appendChild(cf.el);
-      box.appendChild(cb);
-      P.kids.push({ spec: c, fld: cf, box: cb, hidden: true });
-    });
-    parents.push(P);
-  });
+    lab.textContent = spec.label || ('Part ' + path.map(n => n + 1).join('.'));
+    const sum = document.createElement('span');
+    sum.className = 'qf-sum';
+    sum.style.display = 'none';
+    head.appendChild(chev); head.appendChild(lab); head.appendChild(sum);
+    box.appendChild(head);
 
-  // Order: pehle saare sub-questions (purane index same rahein), phir unke condition sub-questions
-  const flat = parents.map(P => P.fld);
-  parents.forEach(P => P.kids.forEach(K => flat.push(K.fld)));
+    const body = document.createElement('div');
+    body.className = 'qf-body';
+    box.appendChild(body);
 
-  function refresh() {
-    parents.forEach(P => {
-      const days = Array.isArray(P.spec.days) ? P.spec.days : [];
-      P.hidden = !wopts.noDayFilter && days.length > 0 && !days.includes(dow);
-      P.box.style.display = P.hidden ? 'none' : '';
-      P.kids.forEach(K => {
-        const kdays = Array.isArray(K.spec.days) ? K.spec.days : [];
-        const dayHide = !wopts.noDayFilter && kdays.length > 0 && !kdays.includes(dow);
-        K.hidden = P.hidden || dayHide || !cqCondMet(K.spec.cond, P.spec, P.fld);
-        K.box.style.display = K.hidden ? 'none' : '';
-      });
+    const tid = depth === 0 ? ('cqs-' + i + '-' + path[0]) : ('cqc-' + i + '-' + path.join('-'));
+    const fld = buildQField(spec, { onChange: chg, textId: tid, textHeight: 60 });
+    body.appendChild(fld.el);
+    container.appendChild(box);
+    const node = { spec: spec, fld: fld, box: box, hidden: depth > 0, parent: parent, kids: [], collapsed: false, sum: sum, chev: chev, body: body };
+    node.setCollapsed = function (c) {
+      node.collapsed = !!c;
+      body.style.display = node.collapsed ? 'none' : '';
+      chev.textContent = node.collapsed ? '▸' : '▾';
+      node.paintSum();
+    };
+    node.paintSum = function () {
+      if (!node.collapsed) { sum.style.display = 'none'; return; }
+      const t = (fld.text() || '').replace(/\s+/g, ' ');
+      sum.textContent = t || 'khali';
+      sum.className = 'qf-sum' + (t ? '' : ' empty');
+      sum.style.display = '';
+    };
+    head.addEventListener('click', () => node.setCollapsed(!node.collapsed));
+    allNodes.push(node);
+    (Array.isArray(spec.children) ? spec.children : []).forEach((c, k) => {
+      node.kids.push(mk(c, path.concat(k), node, body));
     });
+    return node;
   }
+  const tools = document.createElement('div');
+  tools.className = 'qf-tools';
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = 'btn btn-ghost btn-sm';
+  allBtn.style.cssText = 'padding:2px 8px;font-size:0.75rem;';
+  allBtn.textContent = '⊟ Collapse all';
+  let allCollapsed = false;
+  allBtn.addEventListener('click', () => {
+    allCollapsed = !allCollapsed;
+    allNodes.forEach(n => n.setCollapsed(allCollapsed));
+    allBtn.textContent = allCollapsed ? '⊞ Expand all' : '⊟ Collapse all';
+  });
+  tools.appendChild(allBtn);
+  wrap.appendChild(tools);
+  const roots = subs.map((s, j) => mk(s, [j], null, wrap));
+
+  // Flat order = level by level (BFS) -> purane drafts (sub, phir child) ke saath compatible
+  const flat = [];
+  let level = roots;
+  while (level.length) {
+    level.forEach(n => flat.push(n.fld));
+    level = level.reduce((a, n) => a.concat(n.kids), []);
+  }
+
+  function upd(n, parentHidden) {
+    const days = Array.isArray(n.spec.days) ? n.spec.days : [];
+    const dayHide = !wopts.noDayFilter && days.length > 0 && !days.includes(dow);
+    const condFail = n.parent ? !cqCondMet(n.spec.cond, n.parent.spec, n.parent.fld) : false;
+    n.hidden = parentHidden || dayHide || condFail;
+    n.box.style.display = n.hidden ? 'none' : '';
+    if (n.collapsed) n.paintSum();
+    n.kids.forEach(k => upd(k, n.hidden));
+  }
+  function refresh() { roots.forEach(n => upd(n, false)); }
   refresh();
 
   return {
     el: wrap,
     get: () => flat.map(x => x.get()),
     set: r => { if (Array.isArray(r)) flat.forEach((x, j) => x.set(r[j])); refresh(); },
-    // hidden (day ya condition poori na hone wale) sub-questions save nahi hote
+    // hidden (day ya condition poori na hone wale, aur unke saare neeche wale) sub-questions save nahi hote
     text: () => {
       const parts = [];
       const lbl = (sp) => String(sp.label || '').replace(/[:：]\s*$/, '');
-      parents.forEach(P => {
-        if (P.hidden) return;
-        const t = P.fld.text();
-        if (t) parts.push(lbl(P.spec) + ': ' + t);
-        P.kids.forEach(K => {
-          if (K.hidden) return;
-          const kt = K.fld.text();
-          if (kt) parts.push(lbl(K.spec) + ': ' + kt);
-        });
-      });
+      const walk = (n) => {
+        if (n.hidden) return;
+        const t = n.fld.text();
+        if (t) parts.push(lbl(n.spec) + ': ' + t);
+        n.kids.forEach(walk);
+      };
+      roots.forEach(walk);
       return parts.join(' | ');
     },
     focus: function () {}
@@ -4019,15 +4067,21 @@ function cqToBuilder(q) {
     step: s.step == null ? '' : String(s.step),
     optionsText: (s.options || []).join('\n')
   });
+  // sub-question / condition sub-question (kisi bhi depth ka)
+  const node = (s, withCond) => {
+    const n = Object.assign({ label: s.label || '', days: Array.isArray(s.days) ? [...s.days] : [] }, base(s), {
+      children: (s.children || []).map(c => node(c, true))
+    });
+    if (withCond) n.cond = Object.assign({ op: 'eq', value: '' }, s.cond || {});
+    return n;
+  };
   return Object.assign({ text: o.text || '', days: Array.isArray(o.days) ? [...o.days] : [] }, base(o), {
-    subs: (o.subs || []).map(s => Object.assign({ label: s.label || '', days: Array.isArray(s.days) ? [...s.days] : [] }, base(s), {
-      children: (s.children || []).map(c => Object.assign({ label: c.label || '', days: Array.isArray(c.days) ? [...c.days] : [], cond: Object.assign({ op: 'eq', value: '' }, c.cond || {}) }, base(c)))
-    }))
+    subs: (o.subs || []).map(s => node(s, false))
   });
 }
 
 // builder state -> clean saved spec (or an error message)
-function cqCleanField(s, isSub, isChild) {
+function cqCleanField(s, isSub) {
   const type = s.type || 'text';
   const o = { type: type };
   if (isSub) {
@@ -4053,27 +4107,25 @@ function cqCleanField(s, isSub, isChild) {
     if (options.length < 2) return { err: 'Add at least 2 options (one per line).' };
     o.options = options;
   }
-  if (isSub && !isChild) {
-    if (s.days && s.days.length && s.days.length < 7) o.days = [...s.days].sort((a, b) => a - b);
-    if (s.children && s.children.length) {
-      const kids = [];
-      const popts = cqParentOptions(s);
-      for (const c of s.children) {
-        const r = cqCleanField(c, true, true);
-        if (r.err) return r;
-        const cd = c.cond || cqDefaultCond(s);
-        const pt = s.type || 'text';
-        if (!cqCondOpOk(pt, cd.op)) return { err: 'Condition galat hai: "' + r.spec.label + '".' };
-        if (pt === 'yesno' || pt === 'choice' || pt === 'multi') {
-          if (!popts.includes(cd.value)) return { err: '"' + r.spec.label + '" ki condition ka option "' + o.label + '" me nahi mila.' };
-        } else if (pt === 'number' || pt === 'slider') {
-          if (isNaN(parseFloat(cd.value))) return { err: '"' + r.spec.label + '" ki condition me number daalo.' };
-        }
-        r.spec.cond = { op: cd.op, value: (pt === 'number' || pt === 'slider') ? parseFloat(cd.value) : (cd.value || '') };
-        kids.push(r.spec);
+  // condition sub-questions: kisi bhi depth tak recursive
+  if (isSub && s.children && s.children.length) {
+    const kids = [];
+    const popts = cqParentOptions(s);
+    for (const c of s.children) {
+      const r = cqCleanField(c, true);
+      if (r.err) return r;
+      const cd = c.cond || cqDefaultCond(s);
+      const pt = s.type || 'text';
+      if (!cqCondOpOk(pt, cd.op)) return { err: 'Condition galat hai: "' + r.spec.label + '".' };
+      if (pt === 'yesno' || pt === 'choice' || pt === 'multi') {
+        if (!popts.includes(cd.value)) return { err: '"' + r.spec.label + '" ki condition ka option "' + o.label + '" me nahi mila.' };
+      } else if (pt === 'number' || pt === 'slider') {
+        if (isNaN(parseFloat(cd.value))) return { err: '"' + r.spec.label + '" ki condition me number daalo.' };
       }
-      o.children = kids;
+      r.spec.cond = { op: cd.op, value: (pt === 'number' || pt === 'slider') ? parseFloat(cd.value) : (cd.value || '') };
+      kids.push(r.spec);
     }
+    o.children = kids;
   }
   return { spec: o };
 }
@@ -4108,12 +4160,13 @@ function cqMetaLine(q) {
   const dayPart = dl ? '📅 ' + dl : '';
   return [base, dayPart].filter(Boolean).join('  ·  ');
 }
+function cqCountKids(s) { return (s.children || []).reduce((n, c) => n + 1 + cqCountKids(c), 0); }
 function _cqMetaCore(q) {
   const o = qObj(q);
   let m = '';
   if (o.subs && o.subs.length) {
     m = o.subs.length + ' sub-question' + (o.subs.length > 1 ? 's' : '') + ': ' +
-        o.subs.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')' + (s.days && s.days.length ? ' 📅' + _daysLabel(s.days) : '') + (s.children && s.children.length ? ' ↳' + s.children.length : '')).join(', ');
+        o.subs.map(s => (s.label || '') + ' (' + cqTypeLabel(s.type) + ')' + (s.days && s.days.length ? ' 📅' + _daysLabel(s.days) : '') + (s.children && s.children.length ? ' ↳' + cqCountKids(s) : '')).join(', ');
   } else {
     const t = o.type || 'text';
     if (t === 'text') return '';
@@ -4371,6 +4424,80 @@ function cqDaySection(targetObj, key, appendTo) {
   appendTo.appendChild(wrap);
 }
 
+// Ek sub-question / condition sub-question ka card. Kisi bhi depth tak apne andar aur condition sub-questions rakh sakta hai.
+function cqMkBtn(txt, fn, dis) {
+  const bt = document.createElement('button');
+  bt.type = 'button'; bt.className = 'btn btn-ghost btn-sm'; bt.textContent = txt;
+  bt.style.cssText = 'padding:1px 6px;font-size:0.72rem;';
+  if (dis) bt.disabled = true;
+  bt.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+  return bt;
+}
+function cqRenderNode(node, parent, path, container, siblings, idx) {
+  const depth = path.length - 1;
+  const key = 'n-' + path.join('-');
+  const isOpen = !!cqBuilder.open[key];
+  const numTxt = path.map(n => n + 1).join('.');
+  if (parent && (!node.cond || !cqCondOpOk(parent.type || 'text', node.cond.op))) node.cond = cqDefaultCond(parent);
+  if (!Array.isArray(node.children)) node.children = [];
+
+  const card = document.createElement('div');
+  card.className = depth === 0 ? 'qb-sub' : 'qb-sub qb-child';
+  card.style.marginTop = depth === 0 ? '8px' : '10px';
+
+  const pill = document.createElement('div');
+  pill.style.cssText = 'display:flex;align-items:center;gap:6px;padding:' + (depth === 0 ? '6px' : '5px') + ' 10px;background:' + (depth === 0 ? 'var(--surface)' : 'var(--surface2)') + ';border:1px solid var(--border);border-radius:20px;cursor:pointer;';
+  const chev = document.createElement('span');
+  chev.style.cssText = 'font-size:0.85rem;color:' + (depth === 0 ? 'var(--accent)' : 'var(--accent2)') + ';';
+  chev.textContent = isOpen ? '▾' : '▸';
+  pill.appendChild(chev);
+  const plab = document.createElement('span');
+  plab.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:' + (depth === 0 ? '0.82rem' : '0.8rem') + ';';
+  const kidsN = node.children.length;
+  plab.textContent = (depth === 0 ? '' : '↳ ' + numTxt + ' ') + (node.label || (depth === 0 ? '(sub-question ' + (idx + 1) + ')' : '(child ' + numTxt + ')')) + '  ·  ' + cqTypeLabel(node.type || 'text') + (kidsN ? '  ·  ↳' + kidsN : '');
+  pill.appendChild(plab);
+  pill.appendChild(cqMkBtn('▲', () => { [siblings[idx - 1], siblings[idx]] = [siblings[idx], siblings[idx - 1]]; renderSettingsCQCats(); }, idx === 0));
+  pill.appendChild(cqMkBtn('▼', () => { [siblings[idx + 1], siblings[idx]] = [siblings[idx], siblings[idx + 1]]; renderSettingsCQCats(); }, idx === siblings.length - 1));
+  pill.appendChild(cqMkBtn('✕', () => { siblings.splice(idx, 1); renderSettingsCQCats(); }));
+  pill.addEventListener('click', () => {
+    const sy = window.scrollY;
+    cqBuilder.open[key] = !isOpen;
+    renderSettingsCQCats();
+    window.scrollTo(0, sy);
+  });
+  card.appendChild(pill);
+
+  if (isOpen) {
+    const head = document.createElement('div');
+    head.className = 'qb-sub-head';
+    head.style.marginTop = '8px';
+    const nm = document.createElement('input');
+    nm.type = 'text';
+    nm.placeholder = depth === 0 ? 'Sub-question name, e.g. Focus hours' : 'Condition sub-question name, e.g. Kitne km?';
+    nm.value = node.label || '';
+    nm.addEventListener('input', () => { node.label = nm.value; cqPreview(); });
+    head.appendChild(nm);
+    card.appendChild(head);
+    if (parent) card.appendChild(cqCondRow(parent, node));
+    card.appendChild(cqTypeRow(node, 'Answer type'));
+    // 📅 Is level ke liye bhi weekday filter
+    cqDaySection(node, key + '-days', card);
+    // ↳ Is sub-question ke condition sub-questions (recursive)
+    node.children.forEach((c, k) => cqRenderNode(c, node, path.concat(k), card, node.children, k));
+    const addKid = document.createElement('button');
+    addKid.type = 'button';
+    addKid.className = 'btn btn-ghost btn-sm';
+    addKid.style.marginTop = '10px';
+    addKid.textContent = '↳ + Add condition sub-question';
+    addKid.addEventListener('click', () => {
+      node.children.push(cqNewBChild(node));
+      renderSettingsCQCats();
+    });
+    card.appendChild(addKid);
+  }
+  container.appendChild(card);
+}
+
 function cqRenderBuilder(parent) {
   if (!cqBuilder) { cqBuilder = { editIdx: null, q: cqNewBQ() }; cqBuilderPreviewMode = false; }
   if (!cqBuilder.open) cqBuilder.open = {};
@@ -4455,122 +4582,7 @@ function cqRenderBuilder(parent) {
   sec.innerHTML = 'Sub-questions <span>(optional: several fields inside this one question)</span>';
   box.appendChild(sec);
 
-  q.subs.forEach((s, j) => {
-    const sKey = 'sub-' + j;
-    const sOpen = !!cqBuilder.open[sKey];
-    const card = document.createElement('div');
-    card.className = 'qb-sub';
-    card.style.marginTop = '8px';
-
-    const mkBtn2 = (txt, fn, dis) => {
-      const bt = document.createElement('button');
-      bt.type = 'button'; bt.className = 'btn btn-ghost btn-sm'; bt.textContent = txt;
-      bt.style.cssText = 'padding:1px 6px;font-size:0.72rem;';
-      if (dis) bt.disabled = true;
-      bt.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
-      return bt;
-    };
-    const toggleSub = () => {
-      const sy = window.scrollY;
-      cqBuilder.open[sKey] = !sOpen;
-      renderSettingsCQCats();
-      window.scrollTo(0, sy);
-    };
-
-    // ── PILL HEADER (always shown) ──
-    const pill = document.createElement('div');
-    pill.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:20px;cursor:pointer;';
-    const chev = document.createElement('span');
-    chev.style.cssText = 'font-size:0.85rem;color:var(--accent);';
-    chev.textContent = sOpen ? '▾' : '▸';
-    pill.appendChild(chev);
-    const plab = document.createElement('span');
-    plab.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.82rem;';
-    plab.textContent = (s.label || '(sub-question ' + (j + 1) + ')') + '  ·  ' + cqTypeLabel(s.type || 'text');
-    pill.appendChild(plab);
-    pill.appendChild(mkBtn2('▲', () => { [q.subs[j - 1], q.subs[j]] = [q.subs[j], q.subs[j - 1]]; renderSettingsCQCats(); }, j === 0));
-    pill.appendChild(mkBtn2('▼', () => { [q.subs[j + 1], q.subs[j]] = [q.subs[j], q.subs[j + 1]]; renderSettingsCQCats(); }, j === q.subs.length - 1));
-    pill.appendChild(mkBtn2('✕', () => { q.subs.splice(j, 1); renderSettingsCQCats(); }));
-    pill.addEventListener('click', toggleSub);
-    card.appendChild(pill);
-
-    // ── BODY (only if expanded) ──
-    if (sOpen) {
-      const head = document.createElement('div');
-      head.className = 'qb-sub-head';
-      head.style.marginTop = '8px';
-      const nm = document.createElement('input');
-      nm.type = 'text';
-      nm.placeholder = 'Sub-question name, e.g. Focus hours';
-      nm.value = s.label;
-      nm.addEventListener('input', () => { s.label = nm.value; cqPreview(); });
-      head.appendChild(nm);
-      card.appendChild(head);
-      card.appendChild(cqTypeRow(s, 'Answer type'));
-
-      // 📅 Sub-question ke liye weekday filter (collapsible)
-      cqDaySection(s, sKey + '-days', card);
-
-      // ↳ Condition sub-questions (sub-question ke sub-question)
-      if (!Array.isArray(s.children)) s.children = [];
-      s.children.forEach((c, k) => {
-        if (!c.cond || !cqCondOpOk(s.type || 'text', c.cond.op)) c.cond = cqDefaultCond(s);
-        const cKey = 'child-' + j + '-' + k;
-        const cOpen = !!cqBuilder.open[cKey];
-        const cc = document.createElement('div');
-        cc.className = 'qb-sub qb-child';
-        cc.style.marginTop = '10px';
-
-        const toggleChild = () => {
-          const sy = window.scrollY;
-          cqBuilder.open[cKey] = !cOpen;
-          renderSettingsCQCats();
-          window.scrollTo(0, sy);
-        };
-
-        const cpill = document.createElement('div');
-        cpill.style.cssText = 'display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;cursor:pointer;';
-        const cchev = document.createElement('span');
-        cchev.style.cssText = 'font-size:0.85rem;color:var(--accent2);';
-        cchev.textContent = cOpen ? '▾' : '▸';
-        cpill.appendChild(cchev);
-        const clab = document.createElement('span');
-        clab.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;';
-        clab.textContent = '↳ ' + (c.label || '(child ' + (k + 1) + ')') + '  ·  ' + cqTypeLabel(c.type || 'text');
-        cpill.appendChild(clab);
-        cpill.appendChild(mkBtn2('▲', () => { [s.children[k - 1], s.children[k]] = [s.children[k], s.children[k - 1]]; renderSettingsCQCats(); }, k === 0));
-        cpill.appendChild(mkBtn2('▼', () => { [s.children[k + 1], s.children[k]] = [s.children[k], s.children[k + 1]]; renderSettingsCQCats(); }, k === s.children.length - 1));
-        cpill.appendChild(mkBtn2('✕', () => { s.children.splice(k, 1); renderSettingsCQCats(); }));
-        cpill.addEventListener('click', toggleChild);
-        cc.appendChild(cpill);
-
-        if (cOpen) {
-          const ch = document.createElement('div');
-          ch.className = 'qb-sub-head';
-          ch.style.marginTop = '8px';
-          const cn = document.createElement('input');
-          cn.type = 'text';
-          cn.placeholder = 'Condition sub-question name, e.g. Kitne km?';
-          cn.value = c.label || '';
-          cn.addEventListener('input', () => { c.label = cn.value; cqPreview(); });
-          ch.appendChild(cn);
-          cc.appendChild(ch);
-          cc.appendChild(cqCondRow(s, c));
-          cc.appendChild(cqTypeRow(c, 'Answer type'));
-          cqDaySection(c, cKey + '-days', cc);
-        }
-        card.appendChild(cc);
-      });
-      const addKid = document.createElement('button');
-      addKid.type = 'button';
-      addKid.className = 'btn btn-ghost btn-sm';
-      addKid.style.marginTop = '10px';
-      addKid.textContent = '↳ + Add condition sub-question';
-      addKid.addEventListener('click', () => { s.children.push(cqNewBChild(s)); renderSettingsCQCats(); });
-      card.appendChild(addKid);
-    }
-    box.appendChild(card);
-  });
+  q.subs.forEach((s, j) => cqRenderNode(s, null, [j], box, q.subs, j));
 
   const addSub = document.createElement('button');
   addSub.type = 'button';
