@@ -657,6 +657,9 @@
   .qf-sub { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
   .qf-child { margin-top: 12px; margin-left: 8px; padding: 10px 0 0 12px; border-left: 3px solid var(--accent); }
   .qb-child { margin-left: 14px; border-left: 3px solid var(--accent); }
+  .qf-group { display: flex; flex-direction: column; gap: 14px; }
+  .qf-gl { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text2); margin-bottom: 6px; }
+  .qb-gfield { border: 1px dashed var(--border); border-radius: 10px; padding: 8px; margin-top: 8px; background: var(--surface); }
   .qf-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
   .qf-head .qf-label { margin: 0; flex: 1; min-width: 0; }
   .qf-chev { font-size: 0.85rem; color: var(--accent); width: 14px; flex-shrink: 0; }
@@ -3243,7 +3246,8 @@ const CQ_TYPES = [
   { v: 'slider', label: 'Slider' },
   { v: 'choice', label: 'Choice (pick one)' },
   { v: 'multi',  label: 'Multi-select (pick many)' },
-  { v: 'yesno',  label: 'Yes / No' }
+  { v: 'yesno',  label: 'Yes / No' },
+  { v: 'group',  label: 'Multiple fields (combo)' }
 ];
 let cqFields = {};   // index -> field widget of the question currently shown in the write form
 
@@ -3434,8 +3438,94 @@ function buildQField(spec, opts) {
       else { inp.value = r; raw = inp.value; }
       show();
     };
-    f.text = () => raw === '' ? '' : fmt(raw);
+    f.text = () => raw === '' ? '' : (raw + (unit ? ' ' + unit : '') + (spec.showMax ? ' (out of ' + max + ')' : ''));
     show();
+    return f;
+  }
+
+  // ---------- GROUP (ek question me kai fields; repeat + nested combo support) ----------
+  // Save format (ek line, AI-friendly):  {Exercise: Push-ups; Reps: 20; Sets: 3}
+  // Repeat rows:                         #1 {Exercise: Push-ups; Reps: 20; Sets: 3} #2 {Exercise: Pull-ups; Reps: 10; Sets: 4}
+  if (type === 'group') {
+    const fields = (Array.isArray(spec.fields) ? spec.fields : []).filter(fs => fs);
+    const repeat = !!spec.repeat;
+    const mkRow = function () {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'qf-group';
+      const parts = fields.map(fs => {
+        const cell = document.createElement('div');
+        const gl = document.createElement('span');
+        gl.className = 'qf-gl';
+        gl.textContent = fs.label || '';
+        cell.appendChild(gl);
+        const w = buildQField(fs, { onChange: onChange, textHeight: 60 });
+        cell.appendChild(w.el);
+        rowEl.appendChild(cell);
+        return { spec: fs, w: w };
+      });
+      return {
+        el: rowEl,
+        get: () => parts.map(p => p.w.get()),
+        set: r => parts.forEach((p, j) => p.w.set(Array.isArray(r) ? r[j] : undefined)),
+        text: () => {
+          const t = parts.map(p => {
+            const v = p.w.text();
+            return v ? (String(p.spec.label || '').replace(/[:：]\s*$/, '') + ': ' + v) : '';
+          }).filter(Boolean).join('; ');
+          return t ? '{' + t + '}' : '';
+        }
+      };
+    };
+    if (!repeat) {
+      const row = mkRow();
+      root.appendChild(row.el);
+      f.get = row.get; f.set = row.set; f.text = row.text;
+      return f;
+    }
+    // repeat mode: rows + "+ Add another"
+    const rowsBox = document.createElement('div');
+    rowsBox.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'btn btn-ghost btn-sm';
+    addBtn.style.cssText = 'margin-top:10px;align-self:flex-start;';
+    addBtn.textContent = '+ Add another';
+    root.appendChild(rowsBox);
+    root.appendChild(addBtn);
+    let rows = [];
+    const renumber = () => rows.forEach((r, k) => {
+      r.num.textContent = '#' + (k + 1);
+      r.del.style.display = rows.length > 1 ? '' : 'none';
+    });
+    const addRow = function (silent) {
+      const row = mkRow();
+      const card = document.createElement('div');
+      card.style.cssText = 'border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface2);';
+      const hd = document.createElement('div');
+      hd.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;';
+      const num = document.createElement('span');
+      num.style.cssText = 'font-size:0.8rem;font-weight:700;color:var(--accent);';
+      const del = cqMkBtn('✕', function () {
+        rows = rows.filter(x => x !== item);
+        card.remove(); renumber(); onChange();
+      });
+      hd.appendChild(num); hd.appendChild(del);
+      card.appendChild(hd); card.appendChild(row.el);
+      rowsBox.appendChild(card);
+      const item = { row: row, card: card, num: num, del: del };
+      rows.push(item); renumber();
+      if (!silent) onChange();
+      return item;
+    };
+    addBtn.addEventListener('click', () => addRow());
+    addRow(true);
+    f.get = () => rows.map(r => r.row.get());
+    f.set = r => {
+      const arr = Array.isArray(r) && r.length ? r : [undefined];
+      rows.forEach(x => x.card.remove()); rows = [];
+      arr.forEach(v => addRow(true).row.set(v));
+    };
+    f.text = () => rows.map((r, k) => { const t = r.row.text(); return t ? '#' + (k + 1) + ' ' + t : ''; }).filter(Boolean).join(' ');
     return f;
   }
 
@@ -3594,16 +3684,26 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
     set: r => { if (Array.isArray(r)) flat.forEach((x, j) => x.set(r[j])); refresh(); },
     // hidden (day ya condition poori na hone wale, aur unke saare neeche wale) sub-questions save nahi hote
     text: () => {
-      const parts = [];
+      // Hierarchy saaf rakhta hai:  Label: answer -> (follow-up: answer | follow-up: answer)
       const lbl = (sp) => String(sp.label || '').replace(/[:：]\s*$/, '');
       const walk = (n) => {
-        if (n.hidden) return;
+        if (n.hidden) return '';
         const t = n.fld.text();
-        if (t) parts.push(lbl(n.spec) + ': ' + t);
-        n.kids.forEach(walk);
+        const kids = n.kids.map(walk).filter(Boolean);
+        if (!t && !kids.length) return '';
+        let cs = '';
+        if (n.parent && n.spec.cond) {
+          const c = n.spec.cond, pl = lbl(n.parent.spec), v = c.value;
+          const sym = { eq: '=', gt: '>', gte: '>=', lt: '<', lte: '<=' };
+          cs = c.op === 'filled' ? ' [if ' + pl + ' is answered]'
+             : c.op === 'has' ? ' [if ' + pl + ' includes ' + v + ']'
+             : ' [if ' + pl + ' ' + (sym[c.op] || '=') + ' ' + v + ']';
+        }
+        let s = lbl(n.spec) + cs + ': ' + (t || '(no answer)');
+        if (kids.length) s += ' -> (' + kids.join(' | ') + ')';
+        return s;
       };
-      roots.forEach(walk);
-      return parts.join(' | ');
+      return roots.map(walk).filter(Boolean).join(' | ');
     },
     focus: function () {}
   };
@@ -4065,7 +4165,17 @@ function cqToBuilder(q) {
     min:  s.min  == null ? '' : String(s.min),
     max:  s.max  == null ? '' : String(s.max),
     step: s.step == null ? '' : String(s.step),
-    optionsText: (s.options || []).join('\n')
+    optionsText: (s.options || []).join('\n'),
+    repeat: !!s.repeat,
+    showMax: !!s.showMax,
+    fields: (s.fields || []).map(function fb(fl) {
+      return {
+        label: fl.label || '', type: fl.type || 'text', unit: fl.unit || '',
+        min: fl.min == null ? '' : String(fl.min), max: fl.max == null ? '' : String(fl.max),
+        step: fl.step == null ? '' : String(fl.step), optionsText: (fl.options || []).join('\n'),
+        repeat: !!fl.repeat, showMax: !!fl.showMax, fields: (fl.fields || []).map(fb)
+      };
+    })
   });
   // sub-question / condition sub-question (kisi bhi depth ka)
   const node = (s, withCond) => {
@@ -4099,8 +4209,24 @@ function cqCleanField(s, isSub) {
       if (o.max === undefined) o.max = 10;
       if (o.step === undefined) o.step = 1;
     }
+    if (type === 'slider' && s.showMax) o.showMax = true;
     if (o.min !== undefined && o.max !== undefined && o.min >= o.max) return { err: 'Min must be smaller than max.' };
     if (o.step !== undefined && !(o.step > 0)) return { err: 'Step must be greater than 0.' };
+  }
+  if (type === 'group') {
+    const fs = Array.isArray(s.fields) ? s.fields : [];
+    if (fs.length < 2) return { err: 'Multiple fields me kam se kam 2 fields chahiye.' };
+    const out = [];
+    for (const fl of fs) {
+      const label = (fl.label || '').trim();
+      if (!label) return { err: 'Har field ko ek naam do (jaise Exercise, Reps, Sets).' };
+      const r = cqCleanField(fl, false);
+      if (r.err) return { err: label + ': ' + r.err };
+      r.spec.label = label;
+      out.push(r.spec);
+    }
+    o.fields = out;
+    if (s.repeat) o.repeat = true;
   }
   if (type === 'choice' || type === 'multi') {
     const options = (s.optionsText || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -4265,6 +4391,7 @@ function cqPreview() {
 }
 
 // type dropdown + the settings that belong to that type
+function cqNewBField(type) { return { label: '', type: type || 'text', unit: '', min: '', max: '', step: '', optionsText: '', repeat: false, fields: [] }; }
 function cqTypeRow(spec, labelTxt) {
   const wrap = document.createElement('div');
   const lab = document.createElement('label');
@@ -4279,6 +4406,9 @@ function cqTypeRow(spec, labelTxt) {
   sel.value = spec.type || 'text';
   sel.addEventListener('change', () => {
     spec.type = sel.value;
+    if (spec.type === 'group' && (!Array.isArray(spec.fields) || !spec.fields.length)) {
+      spec.fields = [cqNewBField('choice'), cqNewBField('slider')];
+    }
     if (Array.isArray(spec.children)) spec.children.forEach(c => { c.cond = cqDefaultCond(spec); });
     renderSettingsCQCats();
   });
@@ -4311,6 +4441,20 @@ function cqCfgEl(spec) {
     grid.appendChild(field('step', t === 'slider' ? 'Step' : '+/− step', '1'));
     grid.appendChild(field('unit', 'Unit', 'hrs, %, Qs…'));
     wrap.appendChild(grid);
+    if (t === 'slider') {
+      const ml = document.createElement('label');
+      ml.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:8px;font-size:0.82rem;cursor:pointer;';
+      const mc = document.createElement('input');
+      mc.type = 'checkbox'; mc.checked = !!spec.showMax; mc.style.width = 'auto';
+      mc.addEventListener('change', () => { spec.showMax = mc.checked; cqPreview(); });
+      ml.appendChild(mc);
+      ml.appendChild(document.createTextNode('Save "(out of max)" with the value'));
+      wrap.appendChild(ml);
+      const mh = document.createElement('span');
+      mh.className = 'qb-hint';
+      mh.textContent = 'OFF = sirf number jayega (reps jaisi cheez ke liye). ON = rating scale ke liye, jaise 7 (out of 10).';
+      wrap.appendChild(mh);
+    }
   } else if (t === 'choice' || t === 'multi') {
     const d = document.createElement('div');
     d.innerHTML = '<label class="qb-lab2">Options (one per line)</label>';
@@ -4331,6 +4475,55 @@ function cqCfgEl(spec) {
     wrap.appendChild(d);
   } else if (t === 'yesno') {
     wrap.innerHTML = '<span class="qb-hint">Shows two buttons: Yes / No.</span>';
+  } else if (t === 'group') {
+    if (!Array.isArray(spec.fields)) spec.fields = [];
+    const hint = document.createElement('span');
+    hint.className = 'qb-hint';
+    hint.textContent = 'Ek hi question me kai fields: jaise Exercise (choice) + Reps (slider) + Sets (number). Entry me sab ek saath save hota hai.';
+    wrap.appendChild(hint);
+    const rl = document.createElement('label');
+    rl.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:8px;font-size:0.85rem;cursor:pointer;';
+    const rc = document.createElement('input');
+    rc.type = 'checkbox'; rc.checked = !!spec.repeat; rc.style.width = 'auto';
+    rc.addEventListener('change', () => { spec.repeat = rc.checked; cqPreview(); });
+    rl.appendChild(rc);
+    rl.appendChild(document.createTextNode('Allow multiple rows (+ Add another)'));
+    wrap.appendChild(rl);
+    spec.fields.forEach((fl, k) => {
+      const card = document.createElement('div');
+      card.className = 'qb-gfield';
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:6px;align-items:center;';
+      const nm = document.createElement('input');
+      nm.type = 'text'; nm.placeholder = 'Field name, e.g. Reps'; nm.value = fl.label || '';
+      nm.style.flex = '1';
+      nm.addEventListener('input', () => { fl.label = nm.value; cqPreview(); });
+      row.appendChild(nm);
+      const mv = (d) => { const j = k + d; [spec.fields[j], spec.fields[k]] = [spec.fields[k], spec.fields[j]]; renderSettingsCQCats(); };
+      row.appendChild(cqMkBtn('▲', () => mv(-1), k === 0));
+      row.appendChild(cqMkBtn('▼', () => mv(1), k === spec.fields.length - 1));
+      row.appendChild(cqMkBtn('✕', () => { spec.fields.splice(k, 1); renderSettingsCQCats(); }));
+      card.appendChild(row);
+      const sel = document.createElement('select');
+      sel.style.marginTop = '6px';
+      CQ_TYPES.forEach(x => {
+        const o = document.createElement('option'); o.value = x.v; o.textContent = x.label; sel.appendChild(o);
+      });
+      sel.value = fl.type || 'text';
+      sel.addEventListener('change', () => {
+        fl.type = sel.value;
+        if (fl.type === 'group' && (!Array.isArray(fl.fields) || !fl.fields.length)) fl.fields = [cqNewBField('choice'), cqNewBField('slider')];
+        renderSettingsCQCats();
+      });
+      card.appendChild(sel);
+      card.appendChild(cqCfgEl(fl));
+      wrap.appendChild(card);
+    });
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'btn btn-ghost btn-sm'; add.style.marginTop = '8px';
+    add.textContent = '+ Add field';
+    add.addEventListener('click', () => { spec.fields.push(cqNewBField('text')); renderSettingsCQCats(); });
+    wrap.appendChild(add);
   }
   return wrap;
 }
@@ -5443,6 +5636,7 @@ function entryToTxt(entry) {
   out += `WRITING TIME: ${formatTime(entry.writingTime||0)}\n`;
   if (entry.cqAnswers && Object.keys(entry.cqAnswers).length > 0) {
     out += '\n--- CUSTOM QUESTIONS ---\n';
+    out += 'FORMAT GUIDE: "X: answer -> (Y [if X = answer]: answer | Z: answer)" = Y and Z are follow-up questions of X; the [if ...] part is the condition on X that made Y appear. "{Field: value; Field: value}" = one combined answer with several fields. "#1 {...} #2 {...}" = the same combined answer repeated (rows). A slider/number value is just the number the person entered; "(out of N)" appears only for rating scales and then N is the scale maximum.\n';
     for (const [q, a] of Object.entries(entry.cqAnswers)) {
       if (a) out += `Q: ${q}\nA: ${a}\n`;
     }
