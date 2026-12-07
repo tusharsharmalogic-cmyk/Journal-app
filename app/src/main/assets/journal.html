@@ -1636,6 +1636,28 @@ if(_lockEnabled())lockOpen('unlock',null);
           <pre id="cq-format-preview" style="white-space:pre-wrap;word-break:break-word;font-size:0.74rem;line-height:1.5;color:var(--text2);margin:8px 0 0;font-family:var(--font-mono);"></pre>
         </details>
       </div>
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
+        <div style="font-size:0.84rem;font-weight:700;margin-bottom:6px;">🤖 AI se questions banwao</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="cqCopyAIPrompt()">📋 Copy question-maker prompt</button>
+          <button class="btn btn-outline btn-sm" id="cq-edit-copy-btn" onclick="cqCopyEditPrompt()">✏️ Copy current questions (AI edit)</button>
+        </div>
+        <div style="font-size:0.76rem;color:var(--text2);margin-top:6px;line-height:1.5;">
+          <b>Naye banane ke liye:</b> pehla button, prompt AI ko do, apni request likho, phir AI ka JSON niche paste karke Add dabao.<br>
+          <b>Purane edit karne ke liye:</b> dusra button (selected category ke saare questions + prompt copy hote hain), AI ko do aur batao kya badalna hai, phir AI ka poora JSON niche paste karke Replace dabao.
+        </div>
+        <details style="margin-top:8px;">
+          <summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Kya copy hoga (dekho)</summary>
+          <pre id="cq-ai-prompt-preview" style="white-space:pre-wrap;word-break:break-word;font-size:0.74rem;line-height:1.5;color:var(--text2);margin:8px 0 0;font-family:var(--font-mono);"></pre>
+        </details>
+        <textarea id="cq-import-text" rows="5" placeholder="AI ka JSON yahan paste karo…" style="width:100%;box-sizing:border-box;margin-top:10px;font-family:var(--font-mono);font-size:0.78rem;"></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+          <button class="btn btn-primary btn-sm" id="cq-import-btn" onclick="cqImportFromAI('add')">➕ Add to selected category</button>
+          <button class="btn btn-outline btn-sm" id="cq-replace-btn" onclick="cqImportFromAI('replace')">🔁 Replace all in category</button>
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cq-import-text').value='';cqImportSetStatus('')">Clear</button>
+        </div>
+        <div id="cq-import-status" style="white-space:pre-wrap;word-break:break-word;font-size:0.78rem;line-height:1.5;margin-top:8px;color:var(--text2);"></div>
+      </div>
       <div id="settings-cq-cat-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
       <div id="settings-cq-panel"></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
@@ -4004,6 +4026,8 @@ function renderSettingsCQCats() {
     activeCQCat = cats[0] || null;
   }
 
+  cqImportRefreshLabel();
+
   // Render tabs
   tabsEl.innerHTML = '';
   cats.forEach(cat => {
@@ -4406,9 +4430,352 @@ function cqCopyFormat() {
   } else fallback();
 }
 (function () {
-  const fill = () => { const el = document.getElementById('cq-format-preview'); if (el) el.textContent = CQ_FORMAT_GUIDE; };
+  const fill = () => {
+    const el = document.getElementById('cq-format-preview'); if (el) el.textContent = CQ_FORMAT_GUIDE;
+    const pe = document.getElementById('cq-ai-prompt-preview'); if (pe && typeof CQ_AI_PROMPT !== 'undefined') pe.textContent = CQ_AI_PROMPT;
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
 })();
+
+
+// =====================================
+//  AI se questions: prompt copy + JSON import
+// =====================================
+const CQ_AI_PROMPT = [
+  'You are helping me design custom questions for my journaling app. Reply with ONE valid JSON code block (an array of questions). My app imports it directly, so follow the format below EXACTLY.',
+  '',
+  'MY REQUEST:',
+  '<<< Write here what questions you want (e.g. "Study tracker for my exam: subject-wise hours, mock test log, mistakes, sleep") >>>',
+  '(If my request is unclear, first ask me up to 3 short questions, then give the JSON.)',
+  '',
+  'STRUCTURE',
+  '- The JSON is an array. Each item is a question: {"text": "...", "subs": [ ... ]}. A question can also be a single question: {"text": "...", "type": "number"} (only when it has no "subs").',
+  '- "subs" = sub-questions (several answers inside one question). If "subs" exists, the question\'s own "type" is ignored.',
+  '- Each sub-question: {"label": "...", "type": "...", "children": [ ... ]}.',
+  '- "days" (optional, on a question, sub-question, child or note) = show only on these weekdays, names from: Sun Mon Tue Wed Thu Fri Sat. Leave it out for every day. Add it only if I asked for it.',
+  '',
+  'ANSWER TYPES ("type")',
+  '- "text": free text.',
+  '- "number": optional "unit", "min", "max", "step".',
+  '- "slider": optional "min", "max", "step", "unit" (defaults 0, 10, 1). Add "showMax": true ONLY for rating scales (like mood 1 to 10) where the maximum matters; leave it out for counts like reps or hours.',
+  '- "choice": pick ONE. Needs "options": ["A","B"] (at least 2).',
+  '- "multi": pick several. Needs "options" (at least 2).',
+  '- "yesno": Yes / No buttons.',
+  '- "group": several fields inside one answer: "fields": [{"label":"Subject","type":"choice","options":["A","B"]},{"label":"Hours","type":"number"}] (at least 2 fields; a field can be any type, even another group). Add "repeat": true so I can add the same set of fields again and again (rows), good for logs.',
+  '',
+  'FOLLOW-UPS ("children") - conditional sub-questions, unlimited depth',
+  'A child is shown only when its parent\'s answer matches "cond". A child can have its own "children", and so on.',
+  '{"label":"Which one?","type":"choice","options":["A","B"],"cond":{"op":"eq","value":"Yes"},"children":[]}',
+  '"cond" depends on the PARENT\'s type:',
+  '- parent yesno: {"op":"eq","value":"Yes"} or {"op":"eq","value":"No"}',
+  '- parent choice: {"op":"eq","value":"<exact text of one of the parent\'s options>"}',
+  '- parent multi: {"op":"has","value":"<exact text of one of the parent\'s options>"}',
+  '- parent number or slider: {"op":"gte","value":5}. Allowed ops: eq, gt, gte, lt, lte. The value is a number.',
+  '- parent text or group: {"op":"filled"} (shown once the parent has any answer)',
+  '',
+  'NOTES (read-only text shown to me while writing and saved with the entry, so the AI that analyses my journal gets context)',
+  '{"type":"note","text":"..."} can be placed inside "subs" or inside any "children". A note has no "cond" and no "children".',
+  '',
+  'RULES',
+  '- Valid JSON only: double quotes, no comments, no trailing commas.',
+  '- Every sub-question, child and field needs a "label". Every note needs "text". Every question needs "text".',
+  '- Keep labels short (they show on a phone screen). Write labels in the language of my request.',
+  '- Use "group" with "repeat": true for logs (study sessions, exercises, mock tests). Use yesno or choice parents with children for "if yes, ask more".',
+  '- Do not invent fields that are not described here.',
+  '- After the JSON block, add 1 or 2 lines (in my language) saying what you made.',
+  '',
+  'EXAMPLE',
+  '```json',
+  '[',
+  '  {',
+  '    "text": "Study session",',
+  '    "days": ["Mon","Tue","Wed","Thu","Fri","Sat"],',
+  '    "subs": [',
+  '      {"type": "note", "text": "Exam on 15 March. Weak subjects: Polity, Maths."},',
+  '      {"label": "Studied today?", "type": "yesno", "children": [',
+  '        {"label": "Sessions", "type": "group", "repeat": true, "cond": {"op": "eq", "value": "Yes"},',
+  '         "fields": [',
+  '           {"label": "Subject", "type": "choice", "options": ["Maths","Polity","History"]},',
+  '           {"label": "Hours", "type": "number", "unit": "hrs"},',
+  '           {"label": "Focus", "type": "slider", "min": 1, "max": 10, "showMax": true}',
+  '         ]},',
+  '        {"label": "Why not?", "type": "multi", "options": ["Tired","Phone","Outing"], "cond": {"op": "eq", "value": "No"}}',
+  '      ]},',
+  '      {"label": "Mood", "type": "slider", "min": 1, "max": 10, "showMax": true, "children": [',
+  '        {"label": "What pulled it down?", "type": "text", "cond": {"op": "lte", "value": 4}}',
+  '      ]}',
+  '    ]',
+  '  }',
+  ']',
+  '```'
+].join('\n');
+
+function cqCopyToClipboard(text, okMsg) {
+  const done = () => showToast(okMsg);
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    if (ok) done(); else showToast('⚠️ Copy nahi hua. "Kya copy hoga" kholkar text select karke copy karo');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+  else fallback();
+}
+// Saved question -> import-format JSON (days numbers -> names, taaki AI ke format se match kare)
+function cqExportQ(q) {
+  const o = JSON.parse(JSON.stringify(qObj(q)));
+  if (!o.type) o.type = 'text';
+  const fix = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n.days)) n.days = n.days.map(d => DAY_NAMES[d]).filter(Boolean);
+    ['children', 'subs', 'fields'].forEach(k => { if (Array.isArray(n[k])) n[k].forEach(fix); });
+  };
+  fix(o);
+  return o;
+}
+function cqCopyEditPrompt() {
+  if (!activeCQCat) { showToast('⚠️ Pehle category chuno'); return; }
+  const qs = (state.settings.categoryQuestions && state.settings.categoryQuestions[activeCQCat]) || [];
+  if (!qs.length) { showToast('⚠️ "' + activeCQCat + '" me abhi koi question nahi hai'); return; }
+  const json = JSON.stringify(qs.map(cqExportQ), null, 2);
+  const fmt = CQ_AI_PROMPT.slice(CQ_AI_PROMPT.indexOf('STRUCTURE'));
+  const text = [
+    'You are helping me EDIT the custom questions of my journaling app (category "' + activeCQCat + '"). Below are my CURRENT questions as JSON, then the format rules. Reply with ONE valid JSON code block that my app imports directly.',
+    '',
+    'WHAT I WANT CHANGED:',
+    '<<< Write here what to change (e.g. "add a Revision hours field to the study log", "make Mood a 1-5 slider", "remove the sleep question") >>>',
+    '(If my request is unclear, first ask me up to 3 short questions.)',
+    '',
+    'EDITING RULES',
+    '- Return the COMPLETE updated array: every question, including the ones I did not ask to change, copied exactly as they are. My app will REPLACE all questions of this category with your array.',
+    '- Keep every question "text" and every sub-question/child/field "label" EXACTLY the same unless I ask to rename it (my old journal entries are matched by that text).',
+    '- Change only what I asked for. Do not delete anything unless I asked.',
+    '- If I add a child under a parent, its "cond" must follow the parent\'s type (see the rules below).',
+    '- After the JSON block, add 1 or 2 lines (in my language) saying what you changed.',
+    '',
+    'CURRENT QUESTIONS:',
+    '```json',
+    json,
+    '```',
+    '',
+    'FORMAT RULES',
+    fmt
+  ].join('\n');
+  cqCopyToClipboard(text, '✅ "' + activeCQCat + '" ke ' + qs.length + ' question(s) + edit prompt copied! AI me paste karo');
+}
+function cqCopyAIPrompt() { cqCopyToClipboard(CQ_AI_PROMPT, '✅ Prompt copied! AI me paste karke apni request likho'); }
+
+function cqImportSetStatus(msg, ok) {
+  const el = document.getElementById('cq-import-status');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.color = ok === true ? 'var(--accent)' : ok === false ? '#e0675a' : 'var(--text2)';
+}
+function cqImportRefreshLabel() {
+  const b = document.getElementById('cq-import-btn');
+  if (b) b.textContent = activeCQCat ? '➕ Add to "' + activeCQCat + '"' : '➕ Add to selected category';
+  const rb = document.getElementById('cq-replace-btn');
+  if (rb) rb.textContent = activeCQCat ? '🔁 Replace all in "' + activeCQCat + '"' : '🔁 Replace all in category';
+}
+
+// ---- AI JSON ko app ke format me normalise karna (AI thodi galti kare to bhi chale) ----
+const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note'];
+const CQ_TYPE_ALIAS = {
+  string: 'text', textarea: 'text', paragraph: 'text', 'long text': 'text', 'short text': 'text', input: 'text',
+  numeric: 'number', integer: 'number', int: 'number', float: 'number', count: 'number',
+  range: 'slider', scale: 'slider', rating: 'slider',
+  select: 'choice', single: 'choice', radio: 'choice', 'single choice': 'choice', dropdown: 'choice', 'single-select': 'choice', 'pick one': 'choice',
+  multiselect: 'multi', 'multi-select': 'multi', 'multi select': 'multi', multiple: 'multi', checkbox: 'multi', checkboxes: 'multi', 'multiple choice': 'multi',
+  'yes/no': 'yesno', yes_no: 'yesno', 'yes-no': 'yesno', 'yes no': 'yesno', boolean: 'yesno', bool: 'yesno', toggle: 'yesno',
+  combo: 'group', composite: 'group', fieldset: 'group',
+  info: 'note', comment: 'note'
+};
+const CQ_OP_ALIAS = {
+  '=': 'eq', '==': 'eq', '===': 'eq', equals: 'eq', equal: 'eq', is: 'eq',
+  '>': 'gt', '>=': 'gte', '≥': 'gte', '<': 'lt', '<=': 'lte', '≤': 'lte',
+  answered: 'filled', not_empty: 'filled', notempty: 'filled', filled: 'filled', exists: 'filled',
+  includes: 'has', contains: 'has', has: 'has', in: 'has'
+};
+const CQ_DAY_ALIAS = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+function cqImpDays(d) {
+  if (d == null) return undefined;
+  if (typeof d === 'string') {
+    const s = d.trim().toLowerCase();
+    if (s === 'weekdays') d = ['mon', 'tue', 'wed', 'thu', 'fri'];
+    else if (s === 'weekends' || s === 'weekend') d = ['sat', 'sun'];
+    else if (s === 'daily' || s === 'everyday' || s === 'all') return undefined;
+    else d = s.split(/[\s,;/]+/);
+  }
+  if (!Array.isArray(d)) return undefined;
+  const out = [];
+  d.forEach(x => {
+    let n = null;
+    if (typeof x === 'number') n = x === 7 ? 0 : x;
+    else {
+      const k = String(x).trim().toLowerCase().slice(0, 3);
+      if (k in CQ_DAY_ALIAS) n = CQ_DAY_ALIAS[k];
+      else if (/^[0-7]$/.test(String(x).trim())) n = Number(x) === 7 ? 0 : Number(x);
+    }
+    if (n !== null && n >= 0 && n <= 6 && !out.includes(n)) out.push(n);
+  });
+  return out.length ? out : undefined;
+}
+function cqImpOptions(o) {
+  if (typeof o === 'string') o = o.split(/\n|,|;|\|/);
+  if (!Array.isArray(o)) return [];
+  return o.map(x => (x && typeof x === 'object') ? (x.label || x.text || x.value || '') : x).map(x => String(x).trim()).filter(Boolean);
+}
+function cqImpPick() { for (const v of arguments) { if (v != null && String(v).trim() !== '') return String(v).trim(); } return ''; }
+function cqImpCond(c, p) {
+  c = (c && typeof c === 'object') ? c : {};
+  const pt = p.type || 'text';
+  const opts = p.options || [];
+  let op = String(c.op == null ? '' : c.op).trim().toLowerCase();
+  op = CQ_OP_ALIAS[op] || op;
+  let v = c.value !== undefined ? c.value : (c.equals !== undefined ? c.equals : c.val);
+  const matchOpt = (x) => {
+    if (x === undefined || x === null || String(x).trim() === '') return opts[0] || '';
+    const hit = opts.find(o => o.toLowerCase() === String(x).trim().toLowerCase());
+    return hit !== undefined ? hit : String(x).trim();
+  };
+  if (pt === 'yesno') {
+    op = 'eq';
+    if (v === true || /^(y|yes|true|haan|ha|1)$/i.test(String(v).trim())) v = 'Yes';
+    else if (v === false || /^(n|no|false|nahi|nhi|0)$/i.test(String(v).trim())) v = 'No';
+    else if (v === undefined || v === null || v === '') v = 'Yes';
+  } else if (pt === 'choice') { op = 'eq'; v = matchOpt(v); }
+  else if (pt === 'multi') { op = 'has'; v = matchOpt(v); }
+  else if (pt === 'number' || pt === 'slider') {
+    if (!['eq', 'gt', 'gte', 'lt', 'lte'].includes(op)) op = 'gte';
+    if (v !== undefined && v !== null && v !== '' && !isNaN(Number(v))) v = Number(v);
+  } else { op = 'filled'; v = ''; }
+  return { op: op, value: v === undefined ? '' : v };
+}
+// kind: 'question' | 'sub' | 'child' | 'field'
+function cqImpNorm(s, kind, parent) {
+  if (s == null || typeof s !== 'object') s = (kind === 'question') ? { text: String(s == null ? '' : s) } : { label: String(s == null ? '' : s) };
+  let type = String(s.type == null ? 'text' : s.type).trim().toLowerCase();
+  type = CQ_TYPE_ALIAS[type] || type;
+  if (!CQ_KNOWN_TYPES.includes(type)) type = 'text';
+  const days = cqImpDays(s.days !== undefined ? s.days : (s.weekdays !== undefined ? s.weekdays : s.day));
+  if (type === 'note' && (kind === 'question' || kind === 'field')) type = 'text';
+  if (type === 'note') {
+    const n = { type: 'note', text: cqImpPick(s.text, s.note, s.label, s.content, s.message) };
+    if (days) n.days = days;
+    return n;
+  }
+  const out = { type: type };
+  if (kind === 'question') out.text = cqImpPick(s.text, s.question, s.label, s.title, s.name);
+  else out.label = cqImpPick(s.label, s.text, s.question, s.title, s.name);
+  const opts = cqImpOptions(s.options !== undefined ? s.options : (s.choices !== undefined ? s.choices : s.values));
+  if (opts.length) out.options = opts;
+  ['unit', 'min', 'max', 'step'].forEach(k => { if (s[k] !== undefined && s[k] !== null && s[k] !== '') out[k] = s[k]; });
+  if (s.showMax || s.show_max) out.showMax = true;
+  if (s.repeat || s.repeatable) out.repeat = true;
+  if (days) out.days = days;
+  if (type === 'group') {
+    const fl = Array.isArray(s.fields) ? s.fields : [];
+    out.fields = fl.map(f => cqImpNorm(f, 'field', out));
+  }
+  if (kind === 'question') {
+    const sr = s.subs !== undefined ? s.subs : (s.sub_questions !== undefined ? s.sub_questions : (s.subQuestions !== undefined ? s.subQuestions : s.questions));
+    if (Array.isArray(sr) && sr.length) out.subs = sr.map(c => cqImpNorm(c, 'sub', out));
+  } else if (kind === 'sub' || kind === 'child') {
+    const cr = s.children !== undefined ? s.children : (s.followups !== undefined ? s.followups : (s.follow_ups !== undefined ? s.follow_ups : (s.followUps !== undefined ? s.followUps : s.subs)));
+    if (Array.isArray(cr) && cr.length) out.children = cr.map(c => cqImpNorm(c, 'child', out));
+    if (kind === 'child') out.cond = cqImpCond(s.cond !== undefined ? s.cond : (s.condition !== undefined ? s.condition : (s.when !== undefined ? s.when : s.show_if)), parent);
+  }
+  return out;
+}
+function cqImpFixChildCond(spec, parent) {
+  // note ke alawa saare children par parent ke hisaab se cond (children me notes ko cond nahi chahiye)
+  return spec;
+}
+function cqImpParse(raw) {
+  let t = String(raw).trim();
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) t = fence[1].trim();
+  const tryParse = (x) => JSON.parse(x);
+  try { return tryParse(t); } catch (e1) {}
+  const cut = (x) => {
+    const a = x.search(/[\[{]/);
+    if (a < 0) throw new Error('JSON nahi mila');
+    const close = x[a] === '[' ? ']' : '}';
+    const b = x.lastIndexOf(close);
+    if (b <= a) throw new Error('JSON adhura hai');
+    return x.slice(a, b + 1);
+  };
+  const body = cut(t);
+  try { return tryParse(body); } catch (e2) {}
+  // retry: smart quotes + trailing commas
+  const fixed = body.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/,(\s*[}\]])/g, '$1');
+  return tryParse(fixed);
+}
+
+function cqImportFromAI(mode) {
+  mode = mode === 'replace' ? 'replace' : 'add';
+  const ta = document.getElementById('cq-import-text');
+  if (!ta) return;
+  if (!activeCQCat) { cqImportSetStatus('Pehle ek category banao / chuno.', false); showToast('⚠️ Pehle category chuno'); return; }
+  const raw = ta.value.trim();
+  if (!raw) { cqImportSetStatus('Pehle AI ka JSON paste karo.', false); return; }
+  let data;
+  try { data = cqImpParse(raw); }
+  catch (e) { cqImportSetStatus('❌ JSON samajh nahi aaya (' + e.message + ').\nAI se kaho: "Sirf valid JSON code block do, double quotes ke saath, bina comments ke".', false); return; }
+  let list = Array.isArray(data) ? data : (data && Array.isArray(data.questions) ? data.questions : (data && typeof data === 'object' ? [data] : []));
+  if (!list.length) { cqImportSetStatus('❌ Koi question nahi mila.', false); return; }
+
+  const good = [], errors = [];
+  list.forEach((rq, i) => {
+    try {
+      const spec = cqImpNorm(rq, 'question');
+      const r = cqBuildFinal(cqToBuilder(spec));
+      if (r.err) errors.push('Question ' + (i + 1) + (spec.text ? ' ("' + spec.text.slice(0, 40) + '")' : '') + ': ' + r.err);
+      else good.push(r.q);
+    } catch (e) {
+      errors.push('Question ' + (i + 1) + ': ' + e.message);
+    }
+  });
+  if (errors.length) {
+    cqImportSetStatus('❌ Kuch add nahi hua. Ye theek karwao:\n• ' + errors.join('\n• '), false);
+    return;
+  }
+  if (!state.settings.categoryQuestions) state.settings.categoryQuestions = {};
+  if (!state.settings.categoryQuestions[activeCQCat]) state.settings.categoryQuestions[activeCQCat] = [];
+  if (mode === 'replace') {
+    const oldN = state.settings.categoryQuestions[activeCQCat].length;
+    const seenR = new Set(), uniq = [];
+    good.forEach(q => { const t = qText(q); if (!seenR.has(t)) { seenR.add(t); uniq.push(q); } });
+    if (!confirm('"' + activeCQCat + '" ke ' + oldN + ' purane question(s) hatake ' + uniq.length + ' naye question(s) lag jayenge.\n\nPurani entries me save hue jawab nahi badlenge. Continue?')) {
+      cqImportSetStatus('Replace cancel kiya. Kuch nahi badla.', null);
+      return;
+    }
+    state.settings.categoryQuestions[activeCQCat] = uniq;
+    cqBuilder = null; cqBuilderPreviewMode = false;
+    saveState(); renderSettingsCQCats(); cqRefreshForm(); ta.value = '';
+    cqImportSetStatus('✅ "' + activeCQCat + '" ke questions replace ho gaye (' + oldN + ' → ' + uniq.length + '):\n' + uniq.map(q => '• ' + qText(q) + (cqMetaLine(q) ? '  (' + cqMetaLine(q) + ')' : '')).join('\n'), true);
+    showToast('✅ ' + uniq.length + ' question(s) replaced');
+    return;
+  }
+  const qs = state.settings.categoryQuestions[activeCQCat];
+  const seen = new Set(qs.map(q => qText(q)));
+  const added = [], skipped = [];
+  good.forEach(q => {
+    const t = qText(q);
+    if (seen.has(t)) { skipped.push(t); return; }
+    seen.add(t); qs.push(q); added.push(q);
+  });
+  if (added.length) { saveState(); renderSettingsCQCats(); cqRefreshForm(); ta.value = ''; }
+  let msg = added.length ? '✅ ' + added.length + ' question' + (added.length > 1 ? 's' : '') + ' "' + activeCQCat + '" me add hue:\n' + added.map(q => '• ' + qText(q) + (cqMetaLine(q) ? '  (' + cqMetaLine(q) + ')' : '')).join('\n') : '';
+  if (skipped.length) msg += (msg ? '\n\n' : '') + '⏭ Skip (is category me pehle se hain): ' + skipped.join(', ');
+  cqImportSetStatus(msg, added.length ? true : false);
+  if (added.length) showToast('✅ ' + added.length + ' question(s) added!');
+}
 
 function cqRefreshForm() {
   if (document.getElementById('entry-category')?.value === activeCQCat) renderCustomQuestionsForm();
