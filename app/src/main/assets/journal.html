@@ -1654,8 +1654,10 @@ if(_lockEnabled())lockOpen('unlock',null);
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
           <button class="btn btn-primary btn-sm" id="cq-import-btn" onclick="cqImportFromAI('add')">➕ Add to selected category</button>
           <button class="btn btn-outline btn-sm" id="cq-replace-btn" onclick="cqImportFromAI('replace')">🔁 Replace all in category</button>
-          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cq-import-text').value='';cqImportSetStatus('')">Clear</button>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;">📂 Choose JSON from file<input type="file" id="cq-import-file" accept=".json,.txt,application/json,text/plain" style="display:none;" onchange="cqImportPickFile(event)"></label>
+          <button class="btn btn-ghost btn-sm" onclick="cqImportClearFile();document.getElementById('cq-import-text').value='';cqImportSetStatus('')">Clear</button>
         </div>
+        <div id="cq-import-file-info" style="display:none;font-size:0.78rem;margin-top:8px;color:var(--accent);"></div>
         <div id="cq-import-status" style="white-space:pre-wrap;word-break:break-word;font-size:0.78rem;line-height:1.5;margin-top:8px;color:var(--text2);"></div>
       </div>
       <div id="settings-cq-cat-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
@@ -4576,6 +4578,35 @@ function cqImportSetStatus(msg, ok) {
   el.textContent = msg || '';
   el.style.color = ok === true ? 'var(--accent)' : ok === false ? '#e0675a' : 'var(--text2)';
 }
+// ---- Badi JSON file se import (textarea me paste kiye bina) ----
+let cqImportFileRaw = '', cqImportFileName = '';
+function cqImportClearFile() {
+  cqImportFileRaw = ''; cqImportFileName = '';
+  const inp = document.getElementById('cq-import-file'); if (inp) inp.value = '';
+  const info = document.getElementById('cq-import-file-info');
+  if (info) { info.style.display = 'none'; info.textContent = ''; }
+}
+function cqImportPickFile(ev) {
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    cqImportFileRaw = String(reader.result || '');
+    cqImportFileName = f.name;
+    const info = document.getElementById('cq-import-file-info');
+    if (info) {
+      info.style.display = 'block';
+      info.textContent = '📄 ' + f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB) ready — ab "Add" ya "Replace" dabao  ';
+      const x = document.createElement('a');
+      x.textContent = '✕ hatao'; x.href = '#'; x.style.color = '#e0675a';
+      x.onclick = (e) => { e.preventDefault(); cqImportClearFile(); };
+      info.appendChild(x);
+    }
+    cqImportSetStatus('');
+  };
+  reader.onerror = () => cqImportSetStatus('❌ File padh nahi paya.', false);
+  reader.readAsText(f);
+}
 function cqImportRefreshLabel() {
   const b = document.getElementById('cq-import-btn');
   if (b) b.textContent = activeCQCat ? '➕ Add to "' + activeCQCat + '"' : '➕ Add to selected category';
@@ -4722,8 +4753,8 @@ function cqImportFromAI(mode) {
   const ta = document.getElementById('cq-import-text');
   if (!ta) return;
   if (!activeCQCat) { cqImportSetStatus('Pehle ek category banao / chuno.', false); showToast('⚠️ Pehle category chuno'); return; }
-  const raw = ta.value.trim();
-  if (!raw) { cqImportSetStatus('Pehle AI ka JSON paste karo.', false); return; }
+  const raw = (cqImportFileRaw || ta.value).trim();
+  if (!raw) { cqImportSetStatus('Pehle AI ka JSON paste karo ya file choose karo.', false); return; }
   let data;
   try { data = cqImpParse(raw); }
   catch (e) { cqImportSetStatus('❌ JSON samajh nahi aaya (' + e.message + ').\nAI se kaho: "Sirf valid JSON code block do, double quotes ke saath, bina comments ke".', false); return; }
@@ -4757,7 +4788,7 @@ function cqImportFromAI(mode) {
     }
     state.settings.categoryQuestions[activeCQCat] = uniq;
     cqBuilder = null; cqBuilderPreviewMode = false;
-    saveState(); renderSettingsCQCats(); cqRefreshForm(); ta.value = '';
+    saveState(); renderSettingsCQCats(); cqRefreshForm(); ta.value = ''; cqImportClearFile();
     cqImportSetStatus('✅ "' + activeCQCat + '" ke questions replace ho gaye (' + oldN + ' → ' + uniq.length + '):\n' + uniq.map(q => '• ' + qText(q) + (cqMetaLine(q) ? '  (' + cqMetaLine(q) + ')' : '')).join('\n'), true);
     showToast('✅ ' + uniq.length + ' question(s) replaced');
     return;
@@ -4770,7 +4801,7 @@ function cqImportFromAI(mode) {
     if (seen.has(t)) { skipped.push(t); return; }
     seen.add(t); qs.push(q); added.push(q);
   });
-  if (added.length) { saveState(); renderSettingsCQCats(); cqRefreshForm(); ta.value = ''; }
+  if (added.length) { saveState(); renderSettingsCQCats(); cqRefreshForm(); ta.value = ''; cqImportClearFile(); }
   let msg = added.length ? '✅ ' + added.length + ' question' + (added.length > 1 ? 's' : '') + ' "' + activeCQCat + '" me add hue:\n' + added.map(q => '• ' + qText(q) + (cqMetaLine(q) ? '  (' + cqMetaLine(q) + ')' : '')).join('\n') : '';
   if (skipped.length) msg += (msg ? '\n\n' : '') + '⏭ Skip (is category me pehle se hain): ' + skipped.join(', ');
   cqImportSetStatus(msg, added.length ? true : false);
