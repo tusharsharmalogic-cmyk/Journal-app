@@ -1490,17 +1490,6 @@ if(_lockEnabled())lockOpen('unlock',null);
       <p style="font-size:0.75rem;color:var(--text2);">💡 Har nai entry automatically local save + Drive sync hoti hai</p>
     </div>
 
-    <!-- Drive Status List -->
-    <div class="backup-section" id="drive-status-section" style="display:none;">
-      <h3>📊 Drive Upload Status</h3>
-      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">Kaunsi entries Google Drive pe hain</p>
-      <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
-        <span id="drive-stat-uploaded" style="font-size:0.82rem;padding:4px 12px;background:#e8f5e9;color:#2e7d32;border-radius:20px;font-weight:600;">✅ 0 Uploaded</span>
-        <span id="drive-stat-pending" style="font-size:0.82rem;padding:4px 12px;background:#fff3e0;color:#e65100;border-radius:20px;font-weight:600;">⏳ 0 Pending</span>
-      </div>
-      <div id="drive-entries-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-    </div>
-
     <!-- Eras Backup -->
     <div class="backup-section">
       <h3>🗓️ Eras Backup</h3>
@@ -1555,6 +1544,13 @@ if(_lockEnabled())lockOpen('unlock',null);
   <!-- ======= SETTINGS PAGE ======= -->
   <div class="page" id="page-settings">
     <div class="section-header"><h2>Settings</h2></div>
+
+    <div class="settings-section">
+      <h3>🔔 Notifications</h3>
+      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">Har main question ke liye time aur din set karo. Notification dabane par wahi question khulega.</p>
+      <div id="notif-perm"></div>
+      <div id="notif-list"></div>
+    </div>
 
     <div class="settings-section">
       <h3>🔐 App Lock</h3>
@@ -2173,134 +2169,6 @@ async function flaskSaveAll() {
 // =====================================
 let driveUploadedFiles = []; // Drive pe existing files ki list
 
-async function refreshDriveStatus() {
-  showToast('⏳ Drive status check ho raha hai...');
-  try {
-    const r = await fetch(`${FLASK_API}/drive_status`);
-    const d = await r.json();
-    if (d.status === 'ok') {
-      driveUploadedFiles = d.files || [];
-      renderDriveStatusList();
-      showToast(`✅ Drive check ho gaya — ${driveUploadedFiles.length} files mili`);
-    } else if (d.status === 'disabled') {
-      showToast('⚠️ rclone disabled hai — Settings mein enable karo');
-    } else {
-      showToast('❌ Drive check fail: ' + (d.msg || 'unknown error'));
-    }
-  } catch {
-    showToast('❌ Server se connect nahi hua!');
-  }
-}
-
-function entryFilename(entry) {
-  const slug = (entry.title || 'entry').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase().slice(0, 40);
-  const dateStr = (entry.date || new Date().toISOString()).slice(0, 10);
-  const entryId = (entry.id || 'unknown').slice(0, 8);
-  return `${dateStr}_${slug}_${entryId}.json`;
-}
-
-function isEntryOnDrive(entry) {
-  const entryId = (entry.id || '').slice(0, 8);
-  const dateStr = (entry.date || '').slice(0, 10);
-  const exactName = entryFilename(entry);
-
-  return driveUploadedFiles.some(f => {
-    const fname = f.trim().toLowerCase();
-    // 1. Exact match
-    if (fname === exactName.toLowerCase()) return true;
-    // 2. Entry ID se match (sabse reliable)
-    if (entryId && fname.includes(entryId.toLowerCase())) return true;
-    // 3. Date + title ke pehle 10 chars se match
-    if (dateStr && fname.startsWith(dateStr)) {
-      const titleSlug = (entry.title || '').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase().slice(0, 10);
-      if (titleSlug && fname.includes(titleSlug)) return true;
-    }
-    return false;
-  });
-}
-
-function renderDriveStatusList() {
-  const section = document.getElementById('drive-status-section');
-  const listEl = document.getElementById('drive-entries-list');
-  if (!section || !listEl) return;
-  section.style.display = '';
-
-  const uploaded = state.entries.filter(e => isEntryOnDrive(e));
-  const pending = state.entries.filter(e => !isEntryOnDrive(e));
-
-  document.getElementById('drive-stat-uploaded').textContent = `✅ ${uploaded.length} Uploaded`;
-  document.getElementById('drive-stat-pending').textContent = `⏳ ${pending.length} Pending`;
-
-  listEl.innerHTML = '';
-
-  // Drive pe total files info
-  if (driveUploadedFiles.length > 0) {
-    const infoDiv = document.createElement('div');
-    infoDiv.style.cssText = 'font-size:0.72rem;color:var(--text2);margin-bottom:8px;padding:8px 12px;background:var(--surface2);border-radius:8px;';
-    infoDiv.innerHTML = `<b>Drive pe mili files (${driveUploadedFiles.length}):</b> ${driveUploadedFiles.slice(0,3).join(', ')}${driveUploadedFiles.length > 3 ? ` ...+${driveUploadedFiles.length-3} aur` : ''}`;
-    listEl.appendChild(infoDiv);
-  }
-
-  // Pending entries pehle
-  [...pending, ...uploaded].forEach(entry => {
-    const onDrive = isEntryOnDrive(entry);
-    const card = document.createElement('div');
-    card.style.cssText = `display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;border:1px solid ${onDrive ? '#a5d6a7' : 'var(--border)'};background:${onDrive ? (document.body.classList.contains('dark') ? '#1a3a1f' : '#f1f8f1') : 'var(--surface)'};margin-bottom:2px;`;
-
-    const statusDot = document.createElement('div');
-    statusDot.style.cssText = `width:10px;height:10px;border-radius:50%;flex-shrink:0;background:${onDrive ? '#4caf50' : 'var(--border)'};`;
-
-    const info = document.createElement('div');
-    info.style.cssText = 'flex:1;min-width:0;';
-    info.innerHTML = `<div style="font-size:0.85rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${entry.title || 'Untitled'}</div>
-      <div style="font-size:0.72rem;color:var(--text2);font-family:var(--font-mono);">${(entry.date||'').slice(0,10)} · ${onDrive ? '☁️ Drive pe hai' : '⏳ Upload nahi hua'}</div>`;
-
-    card.appendChild(statusDot);
-    card.appendChild(info);
-
-    if (!onDrive) {
-      const btn = document.createElement('button');
-      btn.className = 'btn btn-outline btn-sm';
-      btn.textContent = '☁️ Upload';
-      btn.id = `drive-upload-btn-${entry.id}`;
-      btn.onclick = () => uploadSingleEntryToDrive(entry);
-      card.appendChild(btn);
-    } else {
-      const badge = document.createElement('span');
-      badge.style.cssText = 'font-size:0.72rem;color:#4caf50;font-weight:700;white-space:nowrap;';
-      badge.textContent = '✅ Done';
-      card.appendChild(badge);
-    }
-
-    listEl.appendChild(card);
-  });
-}
-
-async function uploadSingleEntryToDrive(entry) {
-  const btn = document.getElementById(`drive-upload-btn-${entry.id}`);
-  if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
-  try {
-    const r = await fetch(`${FLASK_API}/upload_entry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entry })
-    });
-    const d = await r.json();
-    if (d.status === 'success') {
-      driveUploadedFiles.push(d.filename);
-      markDriveUploaded(entry.id);
-      showToast(`✅ "${entry.title}" Drive pe upload ho gaya!`);
-      renderDriveStatusList();
-    } else {
-      showToast('❌ Upload fail: ' + (d.msg || 'error'));
-      if (btn) { btn.disabled = false; btn.textContent = '☁️ Upload'; }
-    }
-  } catch {
-    showToast('❌ Server se connect nahi hua!');
-    if (btn) { btn.disabled = false; btn.textContent = '☁️ Upload'; }
-  }
-}
-
 async function uploadAllToDrive() {
   if (!state.entries.length) { showToast('⚠️ Koi entry nahi!'); return; }
   const entriesToUpload = state.entries; // sab upload karo
@@ -2376,8 +2244,7 @@ async function runDriveUpload(entries) {
     summaryEl.innerHTML = `⚠️ <b>${success} success</b>, <b>${failed} fail</b><br><span style="font-size:0.75rem;">Failed: ${failedEntries.slice(0,3).join(', ')}${failedEntries.length>3?' ...':''}</span>`;
   }
 
-  // Drive status list refresh
-  renderDriveStatusList();
+  renderBackupList();
   setTimeout(() => { wrap.style.display = 'none'; }, 3000);
 }
 
@@ -2410,6 +2277,7 @@ function saveState() {
     if (typeof showToast === 'function') showToast('⏳ Server se data load ho raha hai — thodi der baad try karo');
     return Promise.resolve(false);
   }
+  syncReminders();
   return flaskSaveState();
 }
 
@@ -3033,6 +2901,9 @@ async function loadFlaskDataOnStartup() {
   renderSettingsCats();
   await loadDraft();
   refreshPage();
+  _startupDone = true;
+  syncReminders();
+  checkReminder();
 }
 
 function showPage(name) {
@@ -3058,9 +2929,10 @@ function refreshPage() {
     if (currentPage === 'favourites') renderFavouritesList();
   if (currentPage === 'eras') renderEraCurrentView();
   if (currentPage === 'braindump') renderBDList();
-  if (currentPage === 'backup') { renderBackupList(); renderLastBackupTimes(); if (driveUploadedFiles.length > 0) renderDriveStatusList(); }
+  if (currentPage === 'backup') { renderBackupList(); renderLastBackupTimes(); }
   if (currentPage === 'other') loadOtherList();
   if (currentPage === 'search') doSearch();
+  if (currentPage === 'settings') renderNotifSettings();
   if (currentPage === 'settings') { renderSettingsCQ(); renderSettingsCats(); renderMoodPreview(); applyCQHeight(); }
   // Refresh analog clock visibility when navigating pages
   if (typeof updateAnalogClock === 'function') updateAnalogClock();
@@ -3320,11 +3192,12 @@ function todayDefaultCategory() {
   return cats.find(c => (_catSched(c).defaultDays || []).includes(dow) && catActiveOn(c, dow)) || '';
 }
 // Entry form ke liye aaj ke questions (index inhi pe based hai: cqFields[i], cqTimers[i])
+let _forcedQ = null;   // notification wala question, aaj ka din na ho tab bhi dikhao
 function getEntryQuestions(cat) {
   const cqMap = state.settings.categoryQuestions || {};
   if (cat && cqMap[cat] && cqMap[cat].length > 0) {
     const dow = _todayDow();
-    return cqMap[cat].filter(q => qActiveOn(q, dow));
+    return cqMap[cat].filter(q => qActiveOn(q, dow) || (_forcedQ && _forcedQ.cat === cat && _forcedQ.q === qText(q)));
   }
   return state.settings.customQuestions || [];
 }
@@ -3354,6 +3227,189 @@ async function applyDefaultCategory() {
   if (def) {
     const d = await _fetchDraft(def);
     if (d && !(d.savedAt && Date.now() - d.savedAt > 7 * 24 * 3600 * 1000)) _applyDraftToUI(d);
+  }
+}
+
+// ===== NOTIFICATIONS (sirf main questions) =====
+let _startupDone = false, _remBusy = false, _remOpen = '';
+function _remKey(cat, q) { return cat + '\u0001' + q; }
+
+// Saare main questions (sub-questions aur notes nahi)
+function _mainQuestions() {
+  const out = [], map = state.settings.categoryQuestions || {};
+  const add = (cat, list) => (list || []).forEach(q => {
+    if (q && q.type === 'note') return;
+    if (qText(q)) out.push({ cat: cat, q: qText(q), obj: q });
+  });
+  (state.settings.categories || []).forEach(c => add(c, map[c]));
+  add('', state.settings.customQuestions);
+  return out;
+}
+// Default din = question ke din (category ke dino ke andar)
+function _remDefaultDays(it) {
+  const all = [0, 1, 2, 3, 4, 5, 6];
+  const qd = (it.obj && it.obj.days) || [];
+  const cd = (it.cat && _catSched(it.cat).days) || [];
+  return all.filter(d => (!qd.length || qd.includes(d)) && (!cd.length || cd.includes(d)));
+}
+function _remPayload(it, r) {
+  const t = String(r.time || '09:00').split(':');
+  return { id: _remKey(it.cat, it.q), cat: it.cat, q: it.q, hour: +t[0], minute: +t[1],
+           days: r.days || _remDefaultDays(it), title: r.title || it.cat || 'My Journal', body: r.body || it.q };
+}
+function syncReminders() {
+  if (!window.Android || !window.Android.syncReminders) return;
+  const rem = state.settings.reminders || {};
+  const list = _mainQuestions()
+    .filter(it => (rem[_remKey(it.cat, it.q)] || {}).enabled)
+    .map(it => _remPayload(it, rem[_remKey(it.cat, it.q)]));
+  window.Android.syncReminders(JSON.stringify(list));
+}
+
+function renderNotifSettings() {
+  const box = document.getElementById('notif-list');
+  const perm = document.getElementById('notif-perm');
+  if (!box) return;
+  perm.innerHTML = '';
+  if (window.Android && window.Android.notificationsEnabled && !window.Android.notificationsEnabled()) {
+    const b = cqMkBtn('Notification permission do', () => window.Android.requestNotificationPermission());
+    b.style.marginBottom = '10px';
+    perm.appendChild(b);
+  }
+  box.innerHTML = '';
+  const rem = state.settings.reminders || {};
+  const items = _mainQuestions();
+  if (!items.length) { box.textContent = 'Abhi koi question nahi hai.'; return; }
+  let lastCat = null;
+  items.forEach(it => {
+    if (it.cat !== lastCat) {
+      lastCat = it.cat;
+      const h = document.createElement('h4');
+      h.textContent = it.cat || 'Bina category';
+      h.style.margin = '12px 0 6px';
+      box.appendChild(h);
+    }
+    const key = _remKey(it.cat, it.q), saved = rem[key] || {};
+    const card = document.createElement('div');
+    card.style.cssText = 'border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;';
+    const head = document.createElement('div');
+    head.style.cursor = 'pointer';
+    const name = document.createElement('div');
+    name.textContent = it.q;
+    name.style.cssText = 'font-size:0.85rem;font-weight:600;';
+    const info = document.createElement('div');
+    info.textContent = saved.enabled
+      ? '🔔 ' + saved.time + ' · ' + (_daysLabel(saved.days || _remDefaultDays(it)) || 'Roz')
+      : '🔕 Off';
+    info.style.cssText = 'font-size:0.75rem;color:var(--text2);';
+    head.appendChild(name); head.appendChild(info); card.appendChild(head);
+    const body = document.createElement('div');
+    body.style.display = _remOpen === key ? '' : 'none';
+    head.addEventListener('click', () => {
+      _remOpen = body.style.display === 'none' ? key : '';
+      body.style.display = _remOpen ? '' : 'none';
+    });
+    const field = (label, el) => {
+      const l = document.createElement('label');
+      l.className = 'form-label'; l.textContent = label; l.style.marginTop = '10px';
+      body.appendChild(l); body.appendChild(el);
+      return el;
+    };
+    const time = field('Time', document.createElement('input'));
+    time.type = 'time'; time.value = saved.time || '09:00';
+    let days = saved.days ? saved.days.slice() : null;   // null = question ke din
+    const chips = field('Din', document.createElement('div'));
+    chips.className = 'day-chips';
+    const paint = () => {
+      chips.innerHTML = '';
+      const cur = days || _remDefaultDays(it);
+      DAY_NAMES.forEach((n, d) => {
+        const c = document.createElement('button');
+        c.type = 'button'; c.textContent = n;
+        c.className = 'day-chip' + (cur.includes(d) ? ' on' : '');
+        c.onclick = () => { days = cur.slice(); _toggleDay(days, d); paint(); };
+        chips.appendChild(c);
+      });
+      if (days) chips.appendChild(cqMkBtn('↺ Question ke din', () => { days = null; paint(); }));
+    };
+    paint();
+    const title = field('Notification title', document.createElement('input'));
+    title.type = 'text'; title.value = saved.title || ''; title.placeholder = it.cat || 'My Journal';
+    const msg = field('Notification message', document.createElement('textarea'));
+    msg.value = saved.body || ''; msg.placeholder = it.q;
+    const collect = on => ({ enabled: on, time: time.value || '09:00', days: days,
+                             title: title.value.trim(), body: msg.value.trim() });
+    const store = async on => {
+      if (on && days && !days.length) { showToast('⚠️ Kam se kam ek din chuno'); return; }
+      if (!_serverLoaded) { showToast('⏳ Data load ho raha hai'); return; }
+      if (!state.settings.reminders) state.settings.reminders = {};
+      state.settings.reminders[key] = collect(on);
+      if (on && window.Android && window.Android.requestNotificationPermission) window.Android.requestNotificationPermission();
+      saveState(); renderNotifSettings();
+      showToast(on ? '🔔 Reminder set' : '🔕 Reminder off');
+    };
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
+    row.appendChild(cqMkBtn('💾 Save & ON', () => store(true)));
+    row.appendChild(cqMkBtn('Off', () => store(false)));
+    row.appendChild(cqMkBtn('Test', () => {
+      if (!window.Android || !window.Android.testReminder) { showToast('Sirf Android app me chalega'); return; }
+      if (!window.Android.notificationsEnabled()) { window.Android.requestNotificationPermission(); return; }
+      window.Android.testReminder(JSON.stringify(_remPayload(it, collect(true))));
+    }));
+    body.appendChild(row);
+    card.appendChild(body);
+    box.appendChild(card);
+  });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentPage === 'settings') {
+    const p = document.getElementById('notif-perm');
+    if (p && window.Android && window.Android.notificationsEnabled && window.Android.notificationsEnabled()) p.innerHTML = '';
+  }
+});
+
+// Notification tap: data load + PIN unlock ke baad us question par le jao
+async function checkReminder() {
+  if (_remBusy || !_startupDone || !window.Android || !window.Android.takeReminderTarget) return;
+  const raw = window.Android.takeReminderTarget();
+  if (!raw) return;
+  _remBusy = true;
+  try {
+    const t = JSON.parse(raw);
+    const locked = () => document.getElementById('lock-overlay').style.display === 'flex';
+    do { await _sleep(300); } while (document.visibilityState !== 'visible' || locked());
+    await gotoQuestion(t.cat, t.q);
+  } finally { _remBusy = false; }
+  checkReminder();
+}
+async function gotoQuestion(cat, q) {
+  document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+  showPage('new-entry');
+  const sel = document.getElementById('entry-category');
+  if (cat && !(state.settings.categories || []).includes(cat)) { showToast('⚠️ Ye category ab nahi hai'); return; }
+  const find = () => getEntryQuestions(sel.value).findIndex(x => qText(x) === q);
+  if (sel.value !== cat) {
+    _forcedQ = { cat: cat, q: q };
+    if (cat && !Array.from(sel.options).some(o => o.value === cat)) sel.add(new Option(cat, cat));
+    sel.value = cat;
+    await sel.onchange();   // purani category ka draft save, nayi ka restore
+    await _sleep(250);
+  } else if (find() < 0) {
+    await _saveDraftForCat(cat);   // form badalne se PEHLE likha hua bachao
+    _forcedQ = { cat: cat, q: q };
+    renderCustomQuestionsForm();
+    const d = _ldGet(_draftCatKey(cat));
+    if (d) _restoreCQFromDraft(d);
+  }
+  const i = find();
+  if (i < 0) { showToast('⚠️ Ye question ab nahi hai'); return; }
+  _cqSetIdx(i);
+  const card = document.getElementById('cq-card-' + i);
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card.style.outline = '3px solid var(--accent)';
+    setTimeout(() => { card.style.outline = ''; }, 2500);
   }
 }
 
@@ -3614,6 +3670,14 @@ function buildQField(spec, opts) {
 
 // One question = one widget (or several, if it has sub-questions)
 // Sub-question par weekday filter (days) aur condition wale child sub-questions yahin handle hote hain.
+function _colMap() { try { return JSON.parse(localStorage.getItem('cq_collapsed') || '{}') || {}; } catch (e) { return {}; } }
+function _colSave(key, on) {
+  if (!key) return;
+  const m = _colMap();
+  if (on) m[key] = 1; else delete m[key];
+  try { localStorage.setItem('cq_collapsed', JSON.stringify(m)); } catch (e) {}
+}
+
 function buildQuestionWidget(qo, i, onChange, wopts) {
   wopts = wopts || {};
   const subs = Array.isArray(qo.subs) ? qo.subs : [];
@@ -3690,7 +3754,9 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
       sum.className = 'qf-sum' + (t ? '' : ' empty');
       sum.style.display = '';
     };
-    head.addEventListener('click', () => node.setCollapsed(!node.collapsed));
+    node.key = wopts.storeKey ? wopts.storeKey + '|' + (parent ? parent.key : '') + '/' + (spec.label || path[depth]) : '';
+    head.addEventListener('click', () => { node.setCollapsed(!node.collapsed); _colSave(node.key, node.collapsed); });
+    if (node.key && _colMap()[node.key]) node.setCollapsed(true);
     allNodes.push(node);
     (Array.isArray(spec.children) ? spec.children : []).forEach((c, k) => {
       node.kids.push(mk(c, path.concat(k), node, body));
@@ -3707,12 +3773,14 @@ function buildQuestionWidget(qo, i, onChange, wopts) {
   let allCollapsed = false;
   allBtn.addEventListener('click', () => {
     allCollapsed = !allCollapsed;
-    allNodes.forEach(n => n.setCollapsed(allCollapsed));
+    allNodes.forEach(n => { n.setCollapsed(allCollapsed); _colSave(n.key, n.collapsed); });
     allBtn.textContent = allCollapsed ? '⊞ Expand all' : '⊟ Collapse all';
   });
   tools.appendChild(allBtn);
   const roots = subs.map((s, j) => mk(s, [j], null, wrap));
   if (allNodes.length) wrap.insertBefore(tools, wrap.firstChild);
+  const foldable = allNodes.filter(n => !n.isNote);
+  if (foldable.length && foldable.every(n => n.collapsed)) { allCollapsed = true; allBtn.textContent = '⊞ Expand all'; }
   if (mainFld) wrap.appendChild(mainFld.el);
 
   // Flat order = level by level (BFS) -> purane drafts (sub, phir child) ke saath compatible
@@ -3853,7 +3921,7 @@ function renderCustomQuestionsForm() {
       </div>
       <div id="cq-field-${i}"></div>
     `;
-    const fld = buildQuestionWidget(qo, i, scheduleDraftSave);
+    const fld = buildQuestionWidget(qo, i, scheduleDraftSave, { storeKey: selectedCat + '|' + qo.text });
     cqFields[i] = fld;
     div.querySelector('#cq-field-' + i).appendChild(fld.el);
     div.addEventListener('focusin', () => startCQTimer(i));
@@ -4857,6 +4925,7 @@ function cqBuilderSave() {
   if (!state.settings.categoryQuestions[activeCQCat]) state.settings.categoryQuestions[activeCQCat] = [];
   const qs = state.settings.categoryQuestions[activeCQCat];
   const newText = qText(r.q);
+  const oldText = (cqBuilder.editIdx !== null && qs[cqBuilder.editIdx]) ? qText(qs[cqBuilder.editIdx]) : null;
   if (qs.some((q, j) => j !== cqBuilder.editIdx && qText(q) === newText)) {
     showToast('⚠️ Another question in this category has the exact same text. Change it a little.');
     return;
@@ -4870,9 +4939,16 @@ function cqBuilderSave() {
     _cqScrollToIdx = qs.length - 1;       // naye question pe scroll
     showToast('✅ Question added to "' + activeCQCat + '"!');
   }
+  // Question ka text badla to uska reminder saath le jao
+  const rem = state.settings.reminders || {};
+  const oldKey = _remKey(activeCQCat, oldText);
+  if (oldText !== null && oldText !== newText && rem[oldKey]) {
+    rem[_remKey(activeCQCat, newText)] = rem[oldKey];
+    delete rem[oldKey];
+  }
   cqBuilder = null;
   cqBuilderPreviewMode = false;
-  saveState(); renderSettingsCQCats(); cqRefreshForm();
+  saveState(); renderSettingsCQCats(); cqRefreshForm(); renderNotifSettings();
 }
 
 function cqBuilderCancel() { cqBuilder = null; cqBuilderPreviewMode = false; renderSettingsCQCats(); }
@@ -5583,6 +5659,7 @@ function confirmClearDraft() {
 }
 
 function clearEntry() {
+  _forcedQ = null;
   document.getElementById('entry-title').value = '';
   document.getElementById('entry-text').value = '';
   const cat = document.getElementById('entry-category');
@@ -5882,11 +5959,10 @@ function doSearch() {
   }
 
   let results = state.entries;
-  if (q) results = results.filter(e =>
-    (e.title||'').toLowerCase().includes(q) ||
-    (e.text||'').toLowerCase().includes(q) ||
-    (e.tags||[]).some(t => t.toLowerCase().includes(q)) ||
-    (e.category||'').toLowerCase().includes(q)
+  const needle = q.trim();
+  if (needle) results = results.filter(e =>
+    [e.title, e.text, e.category, e.mood, ...(e.tags || []), ...Object.values(e.cqAnswers || {})]
+      .some(v => String(v || '').toLowerCase().includes(needle))
   );
   if (mood) results = results.filter(e => e.mood === mood);
   if (cat) results = results.filter(e => e.category === cat);

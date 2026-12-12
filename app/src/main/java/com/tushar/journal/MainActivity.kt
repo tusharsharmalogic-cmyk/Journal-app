@@ -2,9 +2,14 @@ package com.tushar.journal
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import org.json.JSONObject
 import android.os.Bundle
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -28,6 +33,9 @@ class MainActivity : AppCompatActivity() {
         private const val TERMUX_PERM = "com.termux.permission.RUN_COMMAND"
         private const val FILE_REQ = 1001
         private const val PERM_REQ = 1002
+        private const val NOTIF_REQ = 1003
+        private const val NOTIF_PERM = "android.permission.POST_NOTIFICATIONS"
+        private const val PAGE = "file:///android_asset/journal.html"
         // Dono files APK ke assets me bundled hain -- Termux me kuch rakhna nahi padta.
         private const val START_ASSET = "start_journal.sh"
         private const val SERVER_ASSET = "j.py"
@@ -35,7 +43,67 @@ class MainActivity : AppCompatActivity() {
         private const val TERMUX_HOME = "/data/data/com.termux/files/home"
     }
 
+    private var reminderTarget: String? = null
+
+    private fun readReminder(i: Intent?) {
+        val q = i?.getStringExtra(Reminders.EXTRA_Q) ?: return
+        // Recent apps se kholne par purana notification dobara na chale
+        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        reminderTarget = JSONObject()
+            .put("cat", i.getStringExtra(Reminders.EXTRA_CAT) ?: "")
+            .put("q", q).toString()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readReminder(intent)
+        if (reminderTarget == null) return
+        if (webView.url?.startsWith(PAGE) == true) {
+            webView.evaluateJavascript("window.checkReminder&&checkReminder()", null)
+        } else {
+            webView.loadUrl(PAGE)
+        }
+    }
+
     inner class Bridge {
+        @JavascriptInterface
+        fun syncReminders(json: String) = Reminders.sync(applicationContext, json)
+
+        @JavascriptInterface
+        fun takeReminderTarget(): String {
+            val t = reminderTarget ?: ""
+            reminderTarget = null
+            return t
+        }
+
+        @JavascriptInterface
+        fun notificationsEnabled(): Boolean =
+            NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()
+
+        @JavascriptInterface
+        fun requestNotificationPermission() = runOnUiThread {
+            if (NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) return@runOnUiThread
+            val asked = getPreferences(Context.MODE_PRIVATE).getBoolean("asked_notif", false)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                (!asked || ActivityCompat.shouldShowRequestPermissionRationale(this@MainActivity, NOTIF_PERM))) {
+                getPreferences(Context.MODE_PRIVATE).edit().putBoolean("asked_notif", true).apply()
+                ActivityCompat.requestPermissions(this@MainActivity, arrayOf(NOTIF_PERM), NOTIF_REQ)
+            } else {
+                val i = if (Build.VERSION.SDK_INT >= 26) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                }
+                startActivity(i)
+            }
+        }
+
+        @JavascriptInterface
+        fun testReminder(json: String) {
+            try { Reminders.show(applicationContext, JSONObject(json)) } catch (_: Exception) {}
+        }
+
         @JavascriptInterface
         fun ensureServer() {
             startTermuxServer()
@@ -97,7 +165,8 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl("file:///android_asset/journal.html")
+        if (savedInstanceState == null) readReminder(intent)
+        webView.loadUrl(PAGE)
     }
 
     private fun readAsset(name: String): ByteArray? = try {
@@ -141,6 +210,13 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 Toast.makeText(this, "Termux start fail: ${e.message}", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIF_REQ) {
+            webView.evaluateJavascript("window.renderNotifSettings&&renderNotifSettings()", null)
         }
     }
 
