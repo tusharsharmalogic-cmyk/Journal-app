@@ -774,6 +774,32 @@ def save_braindump_categories():
         return jsonify({'error': str(e)}), 500
     return jsonify({'status': 'ok', 'count': len(categories)})
 
+@app.route('/braindump_priorities', methods=['GET'])
+def get_braindump_priorities():
+    """Custom priorities load karo (khali ho to frontend defaults use karta hai)"""
+    filepath = os.path.join(JOURNAL_DIR, 'braindump_priorities.json')
+    try:
+        if os.path.exists(filepath):
+            with open(filepath, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            return jsonify({'status': 'ok', 'priorities': data})
+        return jsonify({'status': 'ok', 'priorities': []})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/braindump_priorities', methods=['POST'])
+def save_braindump_priorities():
+    """Custom priorities save karo"""
+    data = request.json or {}
+    priorities = data.get('priorities', [])
+    filepath = os.path.join(JOURNAL_DIR, 'braindump_priorities.json')
+    try:
+        with open(filepath, 'w', encoding='utf-8') as f:
+            json.dump(priorities, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    return jsonify({'status': 'ok', 'count': len(priorities)})
+
 # ============================================================
 #  KV STORE — localStorage jaisa, device storage mein
 #  GET  /kv/<app>/<key>        → value lo
