@@ -1179,6 +1179,9 @@ if(_lockEnabled())lockOpen('unlock',null);
     <button class="nav-item" onclick="showPage('other')">
       <span class="icon">🗂️</span><span>Other</span>
     </button>
+    <button class="nav-item" onclick="showPage('screentime')">
+      <span class="icon">📱</span><span>Screen Time</span>
+    </button>
     <button class="nav-item" onclick="showPage('backup')">
       <span class="icon">💾</span><span>Backup</span>
     </button>
@@ -1204,6 +1207,7 @@ if(_lockEnabled())lockOpen('unlock',null);
   <button class="bnav-item" onclick="showPage('search')" id="bnav-search"><span class="bicon">📖</span><span>Entries</span></button>
   <button class="bnav-item" onclick="showPage('braindump')" id="bnav-braindump"><span class="bicon">🧠</span><span>Capture</span></button>
   <button class="bnav-item" onclick="showPage('other')" id="bnav-other"><span class="bicon">🗂️</span><span>Other</span></button>
+  <button class="bnav-item" onclick="showPage('screentime')" id="bnav-screentime"><span class="bicon">📱</span><span>Screen</span></button>
   <button class="bnav-item" onclick="showPage('backup')" id="bnav-backup"><span class="bicon">💾</span><span>Backup</span></button>
   <button class="bnav-item" onclick="showPage('settings')" id="bnav-settings"><span class="bicon">⚙️</span><span>Settings</span></button>
 
@@ -1803,6 +1807,66 @@ if(_lockEnabled())lockOpen('unlock',null);
         <button class="btn btn-danger btn-sm" onclick="clearAllData()">Clear All</button>
       </div>
     </div>
+  </div>
+
+  <!-- ======= SCREEN TIME PAGE ======= -->
+  <div class="page" id="page-screentime">
+    <style>
+      #page-screentime .st-card{background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow);border:1px solid var(--border);}
+      #st-days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;}
+      .st-chip{flex:0 0 auto;padding:7px 12px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface2);color:var(--text2);font-size:.78rem;font-weight:600;cursor:pointer;white-space:nowrap;}
+      .st-chip.on{background:var(--accent-light);color:var(--accent);border-color:var(--accent);}
+      #st-chart{display:flex;align-items:flex-end;gap:3px;height:150px;margin-top:10px;}
+      .st-col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:pointer;min-width:0;}
+      .st-bar{width:100%;max-width:18px;background:var(--accent);opacity:.55;border-radius:4px 4px 0 0;min-height:2px;transition:height .25s;}
+      .st-col.on .st-bar{opacity:1;}
+      .st-col.empty .st-bar{background:var(--border);opacity:1;}
+      #st-axis{display:flex;gap:3px;margin-top:4px;}
+      #st-axis span{flex:1;text-align:center;font-size:.6rem;color:var(--text2);min-width:0;}
+      .st-app{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);}
+      .st-app:last-child{border-bottom:none;}
+      .st-ico{width:36px;height:36px;border-radius:10px;flex:0 0 36px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:.95rem;}
+      .st-app-main{flex:1;min-width:0;}
+      .st-app-top{display:flex;justify-content:space-between;gap:8px;font-size:.88rem;color:var(--text);}
+      .st-app-top b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .st-app-top span{color:var(--text2);flex:0 0 auto;font-size:.82rem;}
+      .st-track{height:5px;background:var(--surface2);border-radius:3px;margin-top:6px;overflow:hidden;}
+      .st-fill{height:100%;background:var(--accent);border-radius:3px;}
+    </style>
+    <div class="section-header">
+      <h2>📱 Screen Time</h2>
+      <p style="font-size:0.85rem;color:var(--text2);margin-top:4px;">Android se har app ka din-wise, ghante-wise screen usage. App khulte hi pichle 7 din ka data JSON me save hota hai.</p>
+    </div>
+
+    <div class="st-card" id="st-perm" style="display:none;">
+      <div style="font-weight:600;margin-bottom:6px;">Usage access chahiye</div>
+      <div style="font-size:.84rem;color:var(--text2);margin-bottom:12px;">Settings me Journal ko "Usage access" allow karo, phir wapas aao.</div>
+      <button class="btn btn-primary" onclick="stGrant()">⚙️ Settings kholo</button>
+    </div>
+
+    <div class="st-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div id="st-status" style="font-size:.78rem;color:var(--text2);">—</div>
+        <button class="btn btn-outline btn-sm" onclick="stSync(true)">🔄 Sync</button>
+      </div>
+      <div id="st-days"></div>
+    </div>
+
+    <div class="st-card">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;">
+        <div id="st-total" style="font-family:var(--font-display);font-size:1.7rem;color:var(--text);">—</div>
+        <div id="st-datelbl" style="font-size:.82rem;color:var(--text2);"></div>
+      </div>
+      <div id="st-chart"></div>
+      <div id="st-axis"></div>
+      <div style="font-size:.72rem;color:var(--text2);margin-top:8px;">Kisi bar pe tap karo — us ghante ke apps dikhenge.</div>
+    </div>
+
+    <div class="st-card">
+      <h3 id="st-listhead" style="font-family:var(--font-display);font-size:1rem;color:var(--text);margin-bottom:6px;">Apps</h3>
+      <div id="st-apps"></div>
+    </div>
+    <div id="st-file" style="font-size:.7rem;color:var(--text2);margin:0 4px 20px;word-break:break-all;"></div>
   </div>
 
   <!-- ======= OTHER PAGE ======= -->
@@ -2974,6 +3038,7 @@ async function loadFlaskDataOnStartup() {
   _startupDone = true;
   syncReminders();
   checkReminder();
+  stSync(false);   // Screen Time: app khulte hi pichle 7 din ka data save
 }
 
 function showPage(name) {
@@ -2981,11 +3046,11 @@ function showPage(name) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const page = document.getElementById('page-' + name);
   if (page) page.classList.add('active');
-  const navIdx = ['new-entry','favourites','eras','search','braindump','other','backup','settings'];
+  const navIdx = ['new-entry','favourites','eras','search','braindump','other','screentime','backup','settings'];
   const navItems = document.querySelectorAll('.nav-item');
   const idx = navIdx.indexOf(name);
   if (idx >= 0 && navItems[idx]) navItems[idx].classList.add('active');
-  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'📖 Entries','braindump':'🧠 Thought Capture','other':'🗂️ Other','backup':'Backup & Restore','settings':'Settings'};
+  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'📖 Entries','braindump':'🧠 Thought Capture','other':'🗂️ Other','screentime':'📱 Screen Time','backup':'Backup & Restore','settings':'Settings'};
   document.getElementById('page-title').textContent = titles[name] || name;
   currentPage = name;
   // sync bottom nav
@@ -3001,6 +3066,7 @@ function refreshPage() {
   if (currentPage === 'braindump') renderBDList();
   if (currentPage === 'backup') { renderBackupList(); renderLastBackupTimes(); }
   if (currentPage === 'other') loadOtherList();
+  if (currentPage === 'screentime') stOpen();
   if (currentPage === 'search') doSearch();
   if (currentPage === 'settings') renderNotifSettings();
   if (currentPage === 'settings') { renderSettingsCQ(); renderSettingsCats(); renderMoodPreview(); applyCQHeight(); }
@@ -8753,6 +8819,145 @@ async function deleteOtherFile(filename) {
 // =====================================
 //  RUN
 // =====================================
+
+// =====================================
+//  SCREEN TIME
+// =====================================
+const ST = { days: [], date: null, day: null, hour: null, syncing: false, lastSync: 0, dir: '' };
+
+function stFmt(sec) {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h) return h + 'h ' + m + 'm';
+  if (m) return m + 'm';
+  return sec + 's';
+}
+function stDateLabel(ds, long) {
+  const [y, m, d] = ds.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', long
+    ? { weekday: 'long', day: 'numeric', month: 'long' }
+    : { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function stColor(name) {
+  let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return 'hsl(' + h + ',45%,48%)';
+}
+function stStatus(t) { const el = document.getElementById('st-status'); if (el) el.textContent = t; }
+
+function stGrant() {
+  if (window.Android && Android.openUsageAccessSettings) Android.openUsageAccessSettings();
+}
+
+async function stSync(manual) {
+  const A = window.Android;
+  if (!A || !A.getUsageData) { if (manual) showToast('Sirf Android app me chalega'); stStatus('Ye feature sirf Android app me chalta hai'); return; }
+  if (ST.syncing) return;
+  if (!A.usageAccessGranted()) {
+    const p = document.getElementById('st-perm'); if (p) p.style.display = '';
+    if (manual) A.openUsageAccessSettings();
+    else if (!ST._toldPerm) { ST._toldPerm = true; showToast('Screen Time: Usage access allow karo (Screen Time section me)'); }
+    return;
+  }
+  const p = document.getElementById('st-perm'); if (p) p.style.display = 'none';
+  ST.syncing = true; stStatus('⏳ Android se data le raha hu…');
+  try {
+    await new Promise(r => setTimeout(r, 50));
+    const res = JSON.parse(A.getUsageData(7));
+    if (!res.ok) throw new Error(res.error || 'fetch fail');
+    const r = await fetch(FLASK_API + '/screentime/sync', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: res.days })
+    });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error || 'save fail');
+    ST.lastSync = Date.now();
+    stStatus('✅ Synced ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+    if (manual) showToast('Screen time save ho gaya');
+  } catch (e) {
+    stStatus('⚠️ ' + (e.message || e));
+  } finally {
+    ST.syncing = false;
+  }
+  if (currentPage === 'screentime') await stOpen(true);
+}
+
+async function stOpen(skipSync) {
+  try {
+    const r = await fetch(FLASK_API + '/screentime/index');
+    const j = await r.json();
+    ST.days = j.days || []; ST.dir = j.dir || '';
+  } catch (e) { ST.days = []; }
+  if (!ST.date || !ST.days.some(d => d.date === ST.date)) {
+    ST.date = ST.days.length ? ST.days[ST.days.length - 1].date : null;
+    ST.hour = null;
+  }
+  await stLoadDay();
+  stRender();
+  if (!skipSync && Date.now() - ST.lastSync > 120000) stSync(false);
+}
+
+async function stLoadDay() {
+  ST.day = null;
+  if (!ST.date) return;
+  try {
+    const r = await fetch(FLASK_API + '/screentime/day?date=' + encodeURIComponent(ST.date));
+    const j = await r.json();
+    ST.day = j.day || null;
+  } catch (e) {}
+}
+
+async function stPick(ds) { ST.date = ds; ST.hour = null; await stLoadDay(); stRender(); }
+function stPickHour(h) { ST.hour = (ST.hour === h) ? null : h; stRender(); }
+
+function stRender() {
+  const daysEl = document.getElementById('st-days');
+  if (!daysEl) return;
+  daysEl.innerHTML = ST.days.length
+    ? ST.days.map(d => '<button class="st-chip' + (d.date === ST.date ? ' on' : '') + '" onclick="stPick(\'' + d.date + '\')">' + bdEsc(stDateLabel(d.date)) + '</button>').join('')
+    : '<span style="font-size:.82rem;color:var(--text2);">Abhi koi data save nahi hua. Sync dabao.</span>';
+  const on = daysEl.querySelector('.st-chip.on');
+  if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+
+  const day = ST.day;
+  const hours = (day && day.hours) || new Array(24).fill(0);
+  document.getElementById('st-total').textContent = day ? stFmt(day.total) : '—';
+  document.getElementById('st-datelbl').textContent = ST.date ? stDateLabel(ST.date, true) : '';
+
+  const max = Math.max(60, ...hours);
+  document.getElementById('st-chart').innerHTML = hours.map((v, h) =>
+    '<div class="st-col' + (ST.hour === h ? ' on' : '') + (v ? '' : ' empty') + '" onclick="stPickHour(' + h + ')">' +
+    '<div class="st-bar" style="height:' + Math.max(1, Math.round(v / max * 100)) + '%"></div></div>').join('');
+  document.getElementById('st-axis').innerHTML = hours.map((_, h) => '<span>' + (h % 6 === 0 ? h : '') + '</span>').join('');
+
+  const apps = day ? Object.entries(day.apps || {}) : [];
+  let rows;
+  if (ST.hour === null) {
+    rows = apps.map(([pkg, a]) => ({ name: a.n, sec: a.t })).filter(x => x.sec > 0);
+    document.getElementById('st-listhead').textContent = 'Apps — poora din';
+  } else {
+    rows = apps.map(([pkg, a]) => ({ name: a.n, sec: (a.h || [])[ST.hour] || 0 })).filter(x => x.sec > 0);
+    const h = ST.hour, h2 = (h + 1) % 24;
+    const f = x => String(x).padStart(2, '0') + ':00';
+    document.getElementById('st-listhead').textContent = 'Apps — ' + f(h) + ' se ' + f(h2) + ' (' + stFmt(hours[h]) + ')';
+  }
+  rows.sort((a, b) => b.sec - a.sec);
+  const top = rows.length ? rows[0].sec : 1;
+  document.getElementById('st-apps').innerHTML = rows.length ? rows.map(x =>
+    '<div class="st-app"><div class="st-ico" style="background:' + stColor(x.name) + '">' + bdEsc((x.name || '?').trim().charAt(0).toUpperCase()) + '</div>' +
+    '<div class="st-app-main"><div class="st-app-top"><b>' + bdEsc(x.name) + '</b><span>' + stFmt(x.sec) + '</span></div>' +
+    '<div class="st-track"><div class="st-fill" style="width:' + Math.max(2, Math.round(x.sec / top * 100)) + '%"></div></div></div></div>'
+  ).join('') : '<div style="font-size:.85rem;color:var(--text2);padding:8px 0;">Is ghante / din me koi usage nahi.</div>';
+
+  const cur = ST.days.find(d => d.date === ST.date);
+  document.getElementById('st-file').textContent = cur ? '💾 ' + (ST.dir ? ST.dir + '/' : '') + cur.file : '';
+}
+
+// Settings se wapas aane par (permission dene ke baad) ya app resume par dobara sync
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && typeof _startupDone !== 'undefined' && _startupDone &&
+      Date.now() - ST.lastSync > 300000) stSync(false);
+});
+
 init();
 window.addEventListener('load', () => {
   updateFlaskStatus();

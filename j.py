@@ -880,6 +880,128 @@ def kv_list(app, key=None):
                 pass
     return jsonify({'status': 'ok', 'data': result})
 
+# ============================================================
+#  SCREEN TIME — har 7 din ka ek alag JSON (block), phir agle 7 din ka alag
+#  Folder: <JOURNAL_DIR>/screentime/
+#    meta.json                                  -> {"anchor": "YYYY-MM-DD"}  (pehle sync ki sabse purani date)
+#    screentime_<start>_to_<end>.json           -> us 7-din block ka saara data
+# ============================================================
+import re as _re
+from datetime import date as _date, timedelta as _td
+
+_ST_LOCK = threading.Lock()
+_ST_DATE_RE = _re.compile(r'^\d{4}-\d{2}-\d{2}$')
+_ST_FILE_RE = _re.compile(r'^screentime_(\d{4}-\d{2}-\d{2})_to_(\d{4}-\d{2}-\d{2})\.json$')
+
+def _st_dir():
+    d = os.path.join(JOURNAL_DIR, 'screentime')
+    os.makedirs(d, exist_ok=True)
+    return d
+
+def _st_write(path, obj):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+def _st_read(path, default):
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+def _st_anchor(first_date=None):
+    mp = os.path.join(_st_dir(), 'meta.json')
+    meta = _st_read(mp, {})
+    a = meta.get('anchor')
+    if a and _ST_DATE_RE.match(a):
+        return _date.fromisoformat(a)
+    if first_date is None:
+        return None
+    _st_write(mp, {'anchor': first_date.isoformat()})
+    return first_date
+
+def _st_block(d, anchor):
+    idx = (d - anchor).days // 7
+    start = anchor + _td(days=7 * idx)
+    end = start + _td(days=6)
+    return start, end
+
+def _st_block_path(start, end):
+    return os.path.join(_st_dir(), 'screentime_%s_to_%s.json' % (start.isoformat(), end.isoformat()))
+
+@app.route('/screentime/sync', methods=['POST'])
+def screentime_sync():
+    """Android se aaya pichle 7 din ka data block-files me merge karo"""
+    body = request.get_json(silent=True) or {}
+    days = body.get('days')
+    if not isinstance(days, dict) or not days:
+        return jsonify({'error': 'days nahi mile'}), 400
+    clean = {k: v for k, v in days.items() if _ST_DATE_RE.match(k) and isinstance(v, dict)}
+    if not clean:
+        return jsonify({'error': 'valid days nahi mile'}), 400
+    try:
+        with _ST_LOCK:
+            anchor = _st_anchor(_date.fromisoformat(min(clean.keys())))
+            groups = {}
+            for k, v in clean.items():
+                st, en = _st_block(_date.fromisoformat(k), anchor)
+                groups.setdefault((st, en), {})[k] = v
+            saved, updated = [], 0
+            for (st, en), items in groups.items():
+                path = _st_block_path(st, en)
+                blk = _st_read(path, None) or {'start': st.isoformat(), 'end': en.isoformat(), 'days': {}}
+                changed = False
+                for k, v in items.items():
+                    old = blk['days'].get(k)
+                    # purana data kabhi ghatao mat: naya tabhi lo jab total kam na ho
+                    if old is None or v.get('total', 0) >= old.get('total', 0):
+                        if old != v:
+                            blk['days'][k] = v
+                            changed = True
+                            updated += 1
+                if changed:
+                    blk['days'] = dict(sorted(blk['days'].items()))
+                    blk['updated'] = datetime.now().isoformat()
+                    _st_write(path, blk)
+                    saved.append(os.path.basename(path))
+        return jsonify({'status': 'ok', 'updated_days': updated, 'files': saved})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/screentime/index', methods=['GET'])
+def screentime_index():
+    """Saved saari dates (total ke saath) aur unki file ka naam"""
+    out = []
+    try:
+        d = _st_dir()
+        for fn in sorted(os.listdir(d)):
+            if not _ST_FILE_RE.match(fn):
+                continue
+            blk = _st_read(os.path.join(d, fn), {})
+            for k, v in (blk.get('days') or {}).items():
+                out.append({'date': k, 'total': v.get('total', 0), 'file': fn})
+        out.sort(key=lambda x: x['date'])
+        return jsonify({'status': 'ok', 'days': out, 'dir': d})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/screentime/day', methods=['GET'])
+def screentime_day():
+    ds = request.args.get('date', '')
+    if not _ST_DATE_RE.match(ds):
+        return jsonify({'error': 'date galat'}), 400
+    try:
+        anchor = _st_anchor()
+        if anchor is None:
+            return jsonify({'status': 'ok', 'day': None})
+        st, en = _st_block(_date.fromisoformat(ds), anchor)
+        blk = _st_read(_st_block_path(st, en), {})
+        return jsonify({'status': 'ok', 'day': (blk.get('days') or {}).get(ds)})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 if __name__ == '__main__':
     print("📓 Journal Server chal raha hai: http://localhost:5001")
     print(f"📁 Entries save hongi: {JOURNAL_DIR}")

@@ -110,6 +110,27 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun usageAccessGranted(): Boolean = ScreenTime.hasAccess(applicationContext)
+
+        @JavascriptInterface
+        fun openUsageAccessSettings() = runOnUiThread {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            } catch (_: Exception) {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun getUsageData(days: Int): String = try {
+            ScreenTime.fetch(applicationContext, days.coerceIn(1, 10))
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("error", e.toString()).toString()
+        }
+
+        @JavascriptInterface
         fun toast(msg: String) {
             runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
         }
