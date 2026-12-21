@@ -235,6 +235,7 @@ const CQ_FORMAT_GUIDE = [
   '- "[Note: ...]" = a fixed note I wrote for you about that exact question or block. It is context for you, not my answer.',
   '- A number or slider value is just the number I entered. "(out of N)" appears only on rating scales, and then N is the scale maximum. A unit (km, reps, hrs) is written after the number.',
   '- "Brain dump [Category] 3/5 complete. Done: A; B; C. Pending: D; E." = filled automatically from my Brain Dump task list when I saved the entry (day review). "Brain dump [Category] 4 task(s): A; B (done); ..." = my planned tasks fetched from the Brain Dump ("(done)" = already completed).',
+  '- Inside a Brain dump task, "[due 25 Dec]" = that task\'s deadline date (only present if the task has a deadline). "{subtasks 2/4 50%}" = that task\'s own subtasks: how many of its subtasks are done out of total, and the percentage. Both are optional — a task without a deadline/subtasks simply has neither.',
   '- Questions or follow-ups that I did not answer, or that were hidden (weekday filter or condition not met), are not saved. A missing item means "not asked / not answered", not zero.',
   '',
   'Example answer line:',
