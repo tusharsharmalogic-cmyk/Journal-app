@@ -3292,7 +3292,9 @@ const CQ_TYPES = [
   { v: 'choice', label: 'Choice (pick one)' },
   { v: 'multi',  label: 'Multi-select (pick many)' },
   { v: 'yesno',  label: 'Yes / No' },
-  { v: 'group',  label: 'Multiple fields (combo)' }
+  { v: 'group',  label: 'Multiple fields (combo)' },
+  { v: 'bdtasks',    label: '🧠 Brain dump tasks (fetch list)' },
+  { v: 'bdprogress', label: '✅ Brain dump progress (done count + names)' }
 ];
 let cqFields = {};   // index -> field widget of the question currently shown in the write form
 
@@ -3566,6 +3568,59 @@ function buildQField(spec, opts) {
   const unit = String(spec.unit || '').trim();
   const root = document.createElement('div');
   const f = { el: root, focus: function () {} };
+
+  // ---------- BRAIN DUMP TASKS / PROGRESS (Brain Dump se live fetch) ----------
+  // bdtasks    : chuni hui category ke tasks dikhata hai (subah ka plan). Entry save hote waqt task ke naam answer me jate hain.
+  // bdprogress : kitne tasks complete hue (X/Y) + kaun kaun se. Entry save hote waqt ka latest status answer me jata hai.
+  if (type === 'bdtasks' || type === 'bdprogress') {
+    const isProg = type === 'bdprogress';
+    root.style.cssText = 'background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;';
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;';
+    const title = document.createElement('span');
+    title.style.cssText = 'font-size:0.8rem;font-weight:700;color:var(--accent);';
+    const body = document.createElement('div');
+    const paint = function () {
+      const d = bdQuestionData(spec);
+      title.textContent = (isProg ? '✅ ' : '🧠 ') + d.label + ' · ' + d.scopeLabel;
+      body.innerHTML = '';
+      if (!d.total) {
+        const em = document.createElement('div');
+        em.style.cssText = 'font-size:0.82rem;color:var(--text2);';
+        em.textContent = 'Koi task nahi mila.';
+        body.appendChild(em);
+        return;
+      }
+      if (isProg) {
+        const pct = Math.round(d.doneN * 100 / d.total);
+        const sm = document.createElement('div');
+        sm.style.cssText = 'font-size:1rem;font-weight:700;margin-bottom:6px;';
+        sm.textContent = d.doneN + ' / ' + d.total + ' complete (' + pct + '%)';
+        const bar = document.createElement('div');
+        bar.style.cssText = 'height:6px;border-radius:4px;background:var(--border);overflow:hidden;margin-bottom:8px;';
+        const fill = document.createElement('div');
+        fill.style.cssText = 'height:100%;width:' + pct + '%;background:var(--success);';
+        bar.appendChild(fill);
+        body.appendChild(sm); body.appendChild(bar);
+      }
+      d.tasks.forEach(function (t) {
+        const row = document.createElement('div');
+        row.style.cssText = 'font-size:0.88rem;line-height:1.5;padding:2px 0;word-break:break-word;' +
+          (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
+        row.textContent = (t.done ? '☑ ' : '☐ ') + t.text;
+        body.appendChild(row);
+      });
+    };
+    const rb = cqMkBtn('🔄 Refresh', paint);
+    head.appendChild(title); head.appendChild(rb);
+    root.appendChild(head); root.appendChild(body);
+    f.get = function () { return ''; };
+    f.set = function () {};
+    f.text = function () { return bdQuestionText(spec, type); };
+    paint();
+    bdLiveRegister(root, paint);
+    return f;
+  }
 
   // ---------- NUMBER ----------
   if (type === 'number') {
@@ -4442,8 +4497,11 @@ function cqToBuilder(q) {
     optionsText: (s.options || []).join('\n'),
     repeat: !!s.repeat,
     showMax: !!s.showMax,
+    bdCat: s.bdCat || '',
+    bdScope: s.bdScope || 'today',
     fields: (s.fields || []).map(function fb(fl) {
       return {
+        bdCat: fl.bdCat || '', bdScope: fl.bdScope || 'today',
         label: fl.label || '', type: fl.type || 'text', unit: fl.unit || '',
         min: fl.min == null ? '' : String(fl.min), max: fl.max == null ? '' : String(fl.max),
         step: fl.step == null ? '' : String(fl.step), optionsText: (fl.options || []).join('\n'),
@@ -4509,6 +4567,10 @@ function cqCleanField(s, isSub) {
     }
     o.fields = out;
     if (s.repeat) o.repeat = true;
+  }
+  if (type === 'bdtasks' || type === 'bdprogress') {
+    o.bdCat = String(s.bdCat || '');
+    o.bdScope = BD_Q_SCOPES.some(c => c.v === s.bdScope) ? s.bdScope : 'today';
   }
   if (type === 'choice' || type === 'multi') {
     const options = (s.optionsText || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -4591,6 +4653,7 @@ function _cqMetaCore(q) {
     const t = o.type || 'text';
     if (t === 'text') return _noteTxt;
     m = cqTypeLabel(t);
+    if (t === 'bdtasks' || t === 'bdprogress') m += ': ' + bdCatLabel(o.bdCat) + ' · ' + bdScopeLabel(o.bdScope);
     if (t === 'slider' || t === 'number') {
       if (o.min !== undefined || o.max !== undefined) m += ' ' + (o.min !== undefined ? o.min : '') + '–' + (o.max !== undefined ? o.max : '');
       if (o.unit) m += ' ' + o.unit;
@@ -4613,6 +4676,7 @@ const CQ_FORMAT_GUIDE = [
   '- "#1 {...} #2 {...}" = the same combined answer repeated, one {...} per row (e.g. several exercises in one entry).',
   '- "[Note: ...]" = a fixed note I wrote for you about that exact question or block. It is context for you, not my answer.',
   '- A number or slider value is just the number I entered. "(out of N)" appears only on rating scales, and then N is the scale maximum. A unit (km, reps, hrs) is written after the number.',
+  '- "Brain dump [Category] 3/5 complete. Done: A; B; C. Pending: D; E." = filled automatically from my Brain Dump task list when I saved the entry (day review). "Brain dump [Category] 4 task(s): A; B (done); ..." = my planned tasks fetched from the Brain Dump ("(done)" = already completed).',
   '- Questions or follow-ups that I did not answer, or that were hidden (weekday filter or condition not met), are not saved. A missing item means "not asked / not answered", not zero.',
   '',
   'Example answer line:',
@@ -4669,6 +4733,8 @@ const CQ_AI_PROMPT = [
   '- "multi": pick several. Needs "options" (at least 2).',
   '- "yesno": Yes / No buttons.',
   '- "group": several fields inside one answer: "fields": [{"label":"Subject","type":"choice","options":["A","B"]},{"label":"Hours","type":"number"}] (at least 2 fields; a field can be any type, even another group). Add "repeat": true so I can add the same set of fields again and again (rows), good for logs.',
+  '- "bdtasks": read-only list of tasks fetched live from my Brain Dump (Thought Capture) section. Optional "bdCat" = Brain Dump category name (leave out = all categories) and "bdScope" = "today" (tasks dated for today, default) | "today_nodate" (today + tasks without a date) | "all" (all pending). Use it for a morning planning question. No other settings.',
+  '- "bdprogress": at save time it writes how many of those tasks are complete (like 3/5) with the names of done and pending tasks. Same "bdCat" and "bdScope". Use it for a night review question. No other settings.',
   '',
   'FOLLOW-UPS ("children") - conditional sub-questions, unlimited depth',
   'A child is shown only when its parent\'s answer matches "cond". A child can have its own "children", and so on.',
@@ -4847,7 +4913,7 @@ function cqImportRefreshLabel() {
 }
 
 // ---- AI JSON ko app ke format me normalise karna (AI thodi galti kare to bhi chale) ----
-const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note'];
+const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note', 'bdtasks', 'bdprogress'];
 const CQ_TYPE_ALIAS = {
   string: 'text', textarea: 'text', paragraph: 'text', 'long text': 'text', 'short text': 'text', input: 'text',
   numeric: 'number', integer: 'number', int: 'number', float: 'number', count: 'number',
@@ -4856,7 +4922,9 @@ const CQ_TYPE_ALIAS = {
   multiselect: 'multi', 'multi-select': 'multi', 'multi select': 'multi', multiple: 'multi', checkbox: 'multi', checkboxes: 'multi', 'multiple choice': 'multi',
   'yes/no': 'yesno', yes_no: 'yesno', 'yes-no': 'yesno', 'yes no': 'yesno', boolean: 'yesno', bool: 'yesno', toggle: 'yesno',
   combo: 'group', composite: 'group', fieldset: 'group',
-  info: 'note', comment: 'note'
+  info: 'note', comment: 'note',
+  'brain dump tasks': 'bdtasks', braindump_tasks: 'bdtasks', braindump: 'bdtasks', bd_tasks: 'bdtasks', bdtask: 'bdtasks', 'task list': 'bdtasks',
+  'brain dump progress': 'bdprogress', braindump_progress: 'bdprogress', bd_progress: 'bdprogress', 'task progress': 'bdprogress', progress: 'bdprogress'
 };
 const CQ_OP_ALIAS = {
   '=': 'eq', '==': 'eq', '===': 'eq', equals: 'eq', equal: 'eq', is: 'eq',
@@ -4939,6 +5007,10 @@ function cqImpNorm(s, kind, parent) {
   if (opts.length) out.options = opts;
   ['unit', 'min', 'max', 'step'].forEach(k => { if (s[k] !== undefined && s[k] !== null && s[k] !== '') out[k] = s[k]; });
   if (s.showMax || s.show_max) out.showMax = true;
+  if (type === 'bdtasks' || type === 'bdprogress') {
+    out.bdCat = bdResolveCatId(s.bdCat !== undefined ? s.bdCat : (s.bdCategory !== undefined ? s.bdCategory : (s.braindumpCategory !== undefined ? s.braindumpCategory : s.category)));
+    out.bdScope = bdNormScope(s.bdScope !== undefined ? s.bdScope : s.scope);
+  }
   if (s.repeat || s.repeatable) out.repeat = true;
   if (days) out.days = days;
   if (type === 'group') {
@@ -5215,6 +5287,29 @@ function cqCfgEl(spec) {
     });
     d.appendChild(ta);
     wrap.appendChild(d);
+  } else if (t === 'bdtasks' || t === 'bdprogress') {
+    const hint = document.createElement('span');
+    hint.className = 'qb-hint';
+    hint.textContent = t === 'bdtasks'
+      ? 'Brain Dump ki chuni category ke tasks yahan dikhte hain (read-only). Entry save hote waqt task ke naam answer me save hote hain. Subah ke slot ke liye.'
+      : 'Brain Dump ki chuni category me kitne tasks complete hue (X / Y) aur kaun kaun se, ye entry save hote waqt apne aap answer me save hota hai. Raat ke slot ke liye.';
+    wrap.appendChild(hint);
+    const mkSel = (labelTxt, key, opts) => {
+      const d = document.createElement('div');
+      d.innerHTML = '<label class="qb-lab2">' + labelTxt + '</label>';
+      const sel = document.createElement('select');
+      sel.style.cssText = 'width:100%;box-sizing:border-box;';
+      opts.forEach(([v, l]) => { const op = document.createElement('option'); op.value = v; op.textContent = l; sel.appendChild(op); });
+      const cur = spec[key] || opts[0][0];
+      if (!opts.some(o => o[0] === cur)) { const op = document.createElement('option'); op.value = cur; op.textContent = cur; sel.appendChild(op); }
+      sel.value = cur;
+      sel.addEventListener('change', () => { spec[key] = sel.value; cqPreview(); });
+      d.appendChild(sel);
+      return d;
+    };
+    if (!spec.bdScope) spec.bdScope = 'today';
+    wrap.appendChild(mkSel('Brain Dump category', 'bdCat', [['', 'Saari categories']].concat(getBDCategories().map(c => [c.id, c.label]))));
+    wrap.appendChild(mkSel('Kaun se tasks', 'bdScope', BD_Q_SCOPES.map(c => [c.v, c.label])));
   } else if (t === 'yesno') {
     wrap.innerHTML = '<span class="qb-hint">Shows two buttons: Yes / No.</span>';
   } else if (t === 'group') {
@@ -7817,6 +7912,86 @@ function bdSpan(i) {
 }
 function bdIsUndated(i) { return !i.taskDate && !i.deadline; }
 
+// ---------- Questions se Brain Dump fetch (bdtasks / bdprogress types) ----------
+const BD_Q_SCOPES = [
+  { v: 'today',        label: 'Sirf aaj ke (date/deadline wale)' },
+  { v: 'today_nodate', label: 'Aaj ke + bina date wale' },
+  { v: 'all',          label: 'Saare pending tasks' }
+];
+function bdScopeLabel(sc) { const x = BD_Q_SCOPES.find(c => c.v === sc); return x ? x.label : BD_Q_SCOPES[0].label; }
+function bdCatLabel(id) {
+  if (!id) return 'Saari categories';
+  const c = getBDCategories().find(x => x.id === id);
+  return c ? c.label : id;
+}
+function bdNormScope(x) {
+  const t = String(x == null ? '' : x).trim().toLowerCase().replace(/[\s+-]+/g, '_');
+  if (['today_nodate', 'today_undated', 'today_and_undated', 'today_and_nodate', 'undated'].includes(t)) return 'today_nodate';
+  if (['all', 'pending', 'all_pending', 'saare'].includes(t)) return 'all';
+  return 'today';
+}
+// AI/JSON se category ka naam ya id aaye to Brain Dump ki asli category id nikalo
+function bdResolveCatId(x) {
+  const t = String(x == null ? '' : x).trim();
+  if (!t || /^(all|any|\*|saari|sab)$/i.test(t)) return '';
+  const cats = getBDCategories(), lo = t.toLowerCase();
+  const c = cats.find(c => c.id === t) || cats.find(c => String(c.label).toLowerCase() === lo)
+       || cats.find(c => String(c.label).toLowerCase().includes(lo) || lo.includes(String(c.id).toLowerCase()));
+  return c ? c.id : t;
+}
+// Aaj ke liye tasks: done wale tab count hote hain jab wo AAJ complete hue (doneAt), purane wale nahi
+function bdQuestionData(spec) {
+  const today = bdLocalDate();
+  const catId = (spec && spec.bdCat) || '';
+  const scope = (spec && spec.bdScope) || 'today';
+  const tasks = getBDItems().filter(i => {
+    if (catId && i.categoryId !== catId) return false;
+    const sp = bdSpan(i);
+    if (i.done) {
+      if (i.doneAt) return bdLocalDate(new Date(i.doneAt)) === today;
+      return !!sp && sp[0] <= today && today <= sp[1];
+    }
+    if (i.archived) return false;
+    if (scope === 'all') return true;
+    if (!sp) return scope === 'today_nodate';
+    return sp[0] <= today && today <= sp[1];
+  }).sort((a, b) => (!!a.done - !!b.done) || (bdPriRank(a.priority) - bdPriRank(b.priority)))
+    .map(i => ({ text: String(i.text || '').replace(/\s+/g, ' ').trim(), done: !!i.done }));
+  return {
+    label: bdCatLabel(catId), scopeLabel: bdScopeLabel(scope), tasks: tasks,
+    total: tasks.length, doneN: tasks.filter(t => t.done).length
+  };
+}
+function bdQuestionText(spec, type) {
+  const d = bdQuestionData(spec);
+  if (!d.total) return '';
+  const done = d.tasks.filter(t => t.done).map(t => t.text);
+  const pend = d.tasks.filter(t => !t.done).map(t => t.text);
+  if (type === 'bdprogress') {
+    return 'Brain dump [' + d.label + '] ' + d.doneN + '/' + d.total + ' complete. Done: ' +
+      (done.length ? done.join('; ') : 'none') + '. Pending: ' + (pend.length ? pend.join('; ') : 'none') + '.';
+  }
+  return 'Brain dump [' + d.label + '] ' + d.total + ' task(s): ' +
+    d.tasks.map(t => t.text + (t.done ? ' (done)' : '')).join('; ');
+}
+// Brain Dump badalte hi form me dikh rahe widgets refresh ho jayein
+function bdLiveRegister(root, fn) {
+  const arr = (window._bdLive = window._bdLive || []);
+  arr.push({ root: root, fn: fn, seen: false });
+  if (arr.length > 60) arr.shift();
+  if (!window._bdLiveBound) {
+    window._bdLiveBound = true;
+    document.addEventListener('bd-items-changed', function () {
+      const a = window._bdLive || [];
+      for (let k = a.length - 1; k >= 0; k--) {
+        const w = a[k];
+        if (w.root.isConnected) { w.seen = true; try { w.fn(); } catch (e) {} }
+        else if (w.seen) a.splice(k, 1);
+      }
+    });
+  }
+}
+
 // ---------- categories ----------
 function getBDCategories() {
   try {
@@ -7869,6 +8044,7 @@ function getBDItems() {
 function saveBDItems(items) {
   localStorage.setItem('braindump_items', JSON.stringify(items));
   saveBDToFlask(items);
+  try { document.dispatchEvent(new Event('bd-items-changed')); } catch (e) {}
 }
 async function saveBDToFlask(items) {
   try {
@@ -8194,6 +8370,7 @@ function toggleBDItem(id) {
   const items = getBDItems();
   const it = items.find(i => i.id === id); if (!it) return;
   it.done = !it.done;
+  if (it.done) it.doneAt = new Date().toISOString(); else delete it.doneAt;
   if (it.subtasks && it.subtasks.length) it.subtasks.forEach(s => s.done = it.done);
   saveBDItems(items); renderBDList();
   if (it.done) showToast('✅ Done!');
@@ -8218,6 +8395,7 @@ function bdAddSub(id) {
   it.subtasks.push({id: Date.now() + Math.floor(Math.random() * 1000), text, done: false});
   it.open = true;
   it.done = false; // naya adhura subtask aaya => main task ab complete nahi
+  delete it.doneAt;
   saveBDItems(items); bdFocusSub = id; renderBDList();
 }
 function bdToggleSub(id, sid) {
@@ -8226,6 +8404,7 @@ function bdToggleSub(id, sid) {
   const s = (it.subtasks || []).find(x => x.id === sid); if (!s) return;
   s.done = !s.done;
   it.done = it.subtasks.length > 0 && it.subtasks.every(x => x.done);
+  if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
   saveBDItems(items); renderBDList();
   if (it.done) showToast('🎉 Sab subtasks complete — task done!');
 }
@@ -8233,7 +8412,10 @@ function bdDelSub(id, sid) {
   const items = getBDItems();
   const it = items.find(i => i.id === id); if (!it) return;
   it.subtasks = (it.subtasks || []).filter(x => x.id !== sid);
-  if (it.subtasks.length) it.done = it.subtasks.every(x => x.done);
+  if (it.subtasks.length) {
+    it.done = it.subtasks.every(x => x.done);
+    if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
+  }
   saveBDItems(items); renderBDList();
 }
 
