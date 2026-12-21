@@ -4775,14 +4775,32 @@ function cqCopyEditPrompt() {
   ].join('\n');
   cqCopyToClipboard(text, '✅ "' + activeCQCat + '" ke ' + qs.length + ' question(s) + edit prompt copied! AI me paste karo');
 }
-// Selected category ke saare questions ko import-format JSON file me export karo
-function cqExportCategoryJSON() {
+// Selected category ke saare questions ko import-format JSON file me export karo (Flask se /sdcard/Download me save)
+async function cqExportCategoryJSON() {
   if (!activeCQCat) { showToast('⚠️ Pehle category chuno'); return; }
   const qs = (state.settings.categoryQuestions && state.settings.categoryQuestions[activeCQCat]) || [];
   if (!qs.length) { showToast('⚠️ "' + activeCQCat + '" me abhi koi question nahi hai'); return; }
+  const text = JSON.stringify(qs.map(cqExportQ), null, 2);
   const slug = String(activeCQCat).replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'category';
-  downloadFile(JSON.stringify(qs.map(cqExportQ), null, 2), 'questions_' + slug + '_' + new Date().toISOString().slice(0,10) + '.json', 'application/json');
-  showToast('✅ "' + activeCQCat + '" ke ' + qs.length + ' question(s) export ho gaye!');
+  const filename = 'questions_' + slug + '_' + new Date().toISOString().slice(0,10) + '.json';
+  const btn = document.getElementById('cq-export-json-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(`${FLASK_API}/export_questions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename, content: text })
+    });
+    const d = await r.json();
+    if (d.status !== 'ok') throw new Error(d.error || 'unknown');
+    showToast('✅ ' + qs.length + ' question(s) saved: ' + (d.path || filename));
+    cqImportSetStatus('✅ File saved:\n' + (d.path || filename), true);
+  } catch (e) {
+    // Backend se save nahi hua -> JSON clipboard me de do, jhooti success mat dikhao
+    cqCopyToClipboard(text, '⚠️ File save nahi hui (' + (e.message || e) + '). JSON clipboard me copy ho gaya, kahin paste karke save karo');
+    cqImportSetStatus('⚠️ File save nahi hui: ' + (e.message || e) + '\nJSON clipboard me copy kar diya. j.py me /export_questions route add karo.', false);
+  }
+  if (btn) btn.disabled = false;
 }
 function cqCopyAIPrompt() { cqCopyToClipboard(CQ_AI_PROMPT, '✅ Prompt copied! AI me paste karke apni request likho'); }
 

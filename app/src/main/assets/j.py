@@ -217,6 +217,26 @@ def export_entries():
             return jsonify({'error': f'{name}: {str(ex)}', 'saved': saved}), 500
     return jsonify({'status': 'ok', 'count': len(saved), 'files': saved, 'dir': EXPORT_DIR})
 
+@app.route('/export_questions', methods=['POST'])
+def export_questions():
+    """Selected category ke questions ki JSON file /sdcard/ me save karo"""
+    import re
+    data = request.json or {}
+    content = data.get('content', '')
+    if not content:
+        return jsonify({'error': 'Content khali hai!'}), 400
+    name = re.sub(r'[^A-Za-z0-9_.-]+', '_', data.get('filename') or 'questions.json').strip('._') or 'questions'
+    if not name.lower().endswith('.json'):
+        name += '.json'
+    try:
+        os.makedirs(EXPORT_DIR, exist_ok=True)
+        path = os.path.join(EXPORT_DIR, name)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(content)
+    except Exception as ex:
+        return jsonify({'error': f'{name}: {str(ex)}'}), 500
+    return jsonify({'status': 'ok', 'path': path, 'filename': name})
+
 @app.route('/save_all', methods=['POST'])
 def save_all():
     """Sari entries ek JSON file mein save karo + sync"""
