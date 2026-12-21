@@ -23,3 +23,17 @@
       .bd-iconbtn{background:none;border:none;cursor:pointer;font-size:1rem;padding:4px 7px;color:var(--text2);border-radius:8px;}
       .bd-iconbtn:active{background:var(--surface2);}
       .bd-meta-chip{font-size:0.72rem;padding:2px 8px;border-radius:10px;}
+      /* ---- Task Date / Deadline grid fix (date input overflow on mobile) ---- */
+      .bd-date-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+      .bd-date-grid > div{min-width:0;}
+      .bd-date-grid input[type="date"]{
+        width:100%;min-width:0;box-sizing:border-box;
+        display:block;max-width:100%;
+        -webkit-appearance:none;appearance:none;
+        font-size:0.85rem;padding:10px 10px;
+      }
+      @media (max-width:420px){
+        .bd-date-grid{grid-template-columns:1fr;gap:10px;}
+        .bd-date-grid input[type="date"]{font-size:0.9rem;}
+      }
+      #bd-task-date, #bd-deadline{width:100%;min-width:0;box-sizing:border-box;}
