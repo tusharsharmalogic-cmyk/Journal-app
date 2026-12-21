@@ -1,0 +1,160 @@
+  /* ---- BUTTONS ---- */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 18px;
+    border-radius: 9px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-family: var(--font-body);
+    cursor: pointer;
+    border: none;
+    transition: all 0.18s;
+  }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-outline {
+    background: transparent;
+    color: var(--text2);
+    border: 1.5px solid var(--border);
+  }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+  .btn-danger { background: var(--danger); color: white; }
+  .btn-danger:hover { opacity: 0.85; }
+  .btn-sm { padding: 6px 12px; font-size: 0.78rem; border-radius: 7px; }
+  .btn-ghost { background: transparent; color: var(--text2); border: none; padding: 6px 10px; }
+  .btn-ghost:hover { color: var(--accent); background: var(--accent-light); }
+
+  /* ---- FORM ELEMENTS ---- */
+  .form-group { margin-bottom: 18px; }
+  .form-label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    margin-bottom: 7px;
+  }
+  input[type="text"], input[type="date"], textarea, select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: 9px;
+    font-size: 0.9rem;
+    font-family: var(--font-body);
+    background: var(--surface);
+    color: var(--text);
+    transition: border-color 0.2s, background 0.3s;
+    outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 140px; line-height: 1.7; }
+  select { cursor: pointer; }
+
+  /* ---- NEW ENTRY ---- */
+  .entry-meta-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+    margin-bottom: 14px;
+  }
+  .entry-meta-row-3 {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;
+    margin-bottom: 14px;
+  }
+  .datetime-display {
+    background: var(--surface2);
+    padding: 10px 14px;
+    border-radius: 9px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--accent);
+    border: 1.5px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  /* Analog Clock */
+  #analog-clock-canvas { transition: opacity 0.4s ease; }
+  #analog-clock-canvas.visible { display: block !important; opacity: 1; }
+  #analog-clock-canvas.hidden { opacity: 0; }
+  .timer-display {
+    background: var(--accent-light);
+    border: 1.5px solid var(--accent);
+    border-radius: 9px;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--accent);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .mood-toggle {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-radius: 9px; cursor: pointer;
+    background: var(--surface2); color: var(--text); border: 1.5px solid var(--border);
+    font-size: 0.88rem; font-weight: 600; text-align: left;
+  }
+  .mood-toggle:hover { border-color: var(--accent); }
+  .mood-toggle-arrow { transition: transform 0.2s; color: var(--text2); }
+  .mood-collapsible.open .mood-toggle-arrow { transform: rotate(180deg); }
+  .mood-body { padding-top: 10px; }
+  .mood-grid {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 4px;
+  }
+  .mood-chip {
+    padding: 7px 13px;
+    border-radius: 20px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text2);
+    transition: all 0.18s;
+    font-weight: 500;
+  }
+  .mood-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .mood-chip.selected { background: var(--accent); color: white; border-color: var(--accent); }
+  .tags-input-wrap {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 8px 10px;
+    border: 1.5px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    cursor: text;
+    min-height: 44px;
+    align-items: center;
+  }
+  .tags-input-wrap:focus-within { border-color: var(--accent); }
+  .tag-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 10px 3px 10px;
+    background: var(--tag-bg);
+    color: var(--accent2);
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .tag-pill button { background: none; border: none; cursor: pointer; color: var(--text2); font-size: 0.9rem; padding: 0 0 0 2px; line-height: 1; }
+  .tag-pill button:hover { color: var(--danger); }
+  .tags-input {
+    border: none; outline: none; background: transparent;
+    font-size: 0.85rem; font-family: var(--font-body);
+    color: var(--text); min-width: 100px; flex: 1;
+    padding: 2px 4px;
+  }
+  .custom-questions-section {
+    background: var(--surface2);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    border: 1px solid var(--border);
+  }
+  .custom-questions-section h4 {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text2);
+    margin-bottom: 12px;
+  }
+  .cq-item { margin-bottom: 14px; }
+  .cq-item:last-child { margin-bottom: 0; }
+  .cq-label { font-size: 0.85rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+

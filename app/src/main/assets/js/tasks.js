@@ -1,0 +1,913 @@
+// =====================================
+//  THOUGHT CAPTURE (TASKS)
+// =====================================
+
+const BD_DEFAULT_CATS = [
+  {id:'video', label:'📹 Watch Later'},
+  {id:'idea', label:'💡 Idea'},
+  {id:'kaam', label:'✅ Task'},
+  {id:'padhai', label:'📚 Study'},
+  {id:'baad', label:'⏳ Post-Exam'},
+  {id:'other', label:'🗂 Other'}
+];
+const BD_DEFAULT_PRIS = [
+  {id:'low', label:'🟢 Low', color:'#27ae60', builtin:true},
+  {id:'medium', label:'🟡 Medium', color:'#f39c12', builtin:true},
+  {id:'high', label:'🔴 High', color:'#e74c3c', builtin:true}
+];
+
+// ---------- helpers ----------
+function bdEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Local date (IST etc.) — toISOString UTC deta hai, isse raat/subah ka din galat ho jata tha
+function bdLocalDate(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function bdAddDays(str, n) {
+  const d = new Date(str + 'T00:00:00'); d.setDate(d.getDate() + n); return bdLocalDate(d);
+}
+function bdDiffDays(a, b) {
+  return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+}
+function bdFmt(s) {
+  const d = new Date(s + 'T00:00:00');
+  const o = {day:'numeric', month:'short'};
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleDateString('en-IN', o);
+}
+// Task ka din-span: [start, end]. Sirf ek date ho to start=end.
+function bdSpan(i) {
+  const a = i.taskDate || i.deadline, b = i.deadline || i.taskDate;
+  if (!a) return null;
+  return a <= b ? [a, b] : [b, a];
+}
+function bdIsUndated(i) { return !i.taskDate && !i.deadline; }
+
+// ---------- Questions se Brain Dump fetch (bdtasks / bdprogress types) ----------
+const BD_Q_SCOPES = [
+  { v: 'today',        label: 'Sirf aaj ke (date/deadline wale)' },
+  { v: 'today_nodate', label: 'Aaj ke + bina date wale' },
+  { v: 'all',          label: 'Saare pending tasks' }
+];
+function bdScopeLabel(sc) { const x = BD_Q_SCOPES.find(c => c.v === sc); return x ? x.label : BD_Q_SCOPES[0].label; }
+function bdCatLabel(id) {
+  if (!id) return 'Saari categories';
+  const c = getBDCategories().find(x => x.id === id);
+  return c ? c.label : id;
+}
+function bdNormScope(x) {
+  const t = String(x == null ? '' : x).trim().toLowerCase().replace(/[\s+-]+/g, '_');
+  if (['today_nodate', 'today_undated', 'today_and_undated', 'today_and_nodate', 'undated'].includes(t)) return 'today_nodate';
+  if (['all', 'pending', 'all_pending', 'saare'].includes(t)) return 'all';
+  return 'today';
+}
+// AI/JSON se category ka naam ya id aaye to Brain Dump ki asli category id nikalo
+function bdResolveCatId(x) {
+  const t = String(x == null ? '' : x).trim();
+  if (!t || /^(all|any|\*|saari|sab)$/i.test(t)) return '';
+  const cats = getBDCategories(), lo = t.toLowerCase();
+  const c = cats.find(c => c.id === t) || cats.find(c => String(c.label).toLowerCase() === lo)
+       || cats.find(c => String(c.label).toLowerCase().includes(lo) || lo.includes(String(c.id).toLowerCase()));
+  return c ? c.id : t;
+}
+// Aaj ke liye tasks: done wale tab count hote hain jab wo AAJ complete hue (doneAt), purane wale nahi
+function bdQuestionData(spec) {
+  const today = bdLocalDate();
+  const catId = (spec && spec.bdCat) || '';
+  const scope = (spec && spec.bdScope) || 'today';
+  const tasks = getBDItems().filter(i => {
+    if (catId && i.categoryId !== catId) return false;
+    const sp = bdSpan(i);
+    if (i.done) {
+      if (i.doneAt) return bdLocalDate(new Date(i.doneAt)) === today;
+      return !!sp && sp[0] <= today && today <= sp[1];
+    }
+    if (i.archived) return false;
+    if (scope === 'all') return true;
+    if (!sp) return scope === 'today_nodate';
+    return sp[0] <= today && today <= sp[1];
+  }).sort((a, b) => (!!a.done - !!b.done) || (bdPriRank(a.priority) - bdPriRank(b.priority)))
+    .map(i => ({ text: String(i.text || '').replace(/\s+/g, ' ').trim(), done: !!i.done }));
+  return {
+    label: bdCatLabel(catId), scopeLabel: bdScopeLabel(scope), tasks: tasks,
+    total: tasks.length, doneN: tasks.filter(t => t.done).length
+  };
+}
+function bdQuestionText(spec, type) {
+  const d = bdQuestionData(spec);
+  if (!d.total) return '';
+  const done = d.tasks.filter(t => t.done).map(t => t.text);
+  const pend = d.tasks.filter(t => !t.done).map(t => t.text);
+  if (type === 'bdprogress') {
+    return 'Brain dump [' + d.label + '] ' + d.doneN + '/' + d.total + ' complete. Done: ' +
+      (done.length ? done.join('; ') : 'none') + '. Pending: ' + (pend.length ? pend.join('; ') : 'none') + '.';
+  }
+  return 'Brain dump [' + d.label + '] ' + d.total + ' task(s): ' +
+    d.tasks.map(t => t.text + (t.done ? ' (done)' : '')).join('; ');
+}
+// Brain Dump badalte hi form me dikh rahe widgets refresh ho jayein
+function bdLiveRegister(root, fn) {
+  const arr = (window._bdLive = window._bdLive || []);
+  arr.push({ root: root, fn: fn, seen: false });
+  if (arr.length > 60) arr.shift();
+  if (!window._bdLiveBound) {
+    window._bdLiveBound = true;
+    document.addEventListener('bd-items-changed', function () {
+      const a = window._bdLive || [];
+      for (let k = a.length - 1; k >= 0; k--) {
+        const w = a[k];
+        if (w.root.isConnected) { w.seen = true; try { w.fn(); } catch (e) {} }
+        else if (w.seen) a.splice(k, 1);
+      }
+    });
+  }
+}
+
+// ---------- categories ----------
+function getBDCategories() {
+  try {
+    const v = JSON.parse(localStorage.getItem('bd_categories') || 'null');
+    return Array.isArray(v) ? v : BD_DEFAULT_CATS;
+  } catch { return BD_DEFAULT_CATS; }
+}
+function saveBDCategoriesLocal(cats) {
+  localStorage.setItem('bd_categories', JSON.stringify(cats));
+}
+
+// ---------- priorities (custom add kar sakte ho) ----------
+function getBDPriorities() {
+  let list = null;
+  try { list = JSON.parse(localStorage.getItem('bd_priorities') || 'null'); } catch {}
+  if (!Array.isArray(list)) list = [];
+  BD_DEFAULT_PRIS.forEach(d => { if (!list.some(p => p.id === d.id)) list.push({...d}); });
+  return list;
+}
+function saveBDPrisLocal(list) { localStorage.setItem('bd_priorities', JSON.stringify(list)); }
+function bdPri(id) {
+  return getBDPriorities().find(p => p.id === id) || {id, label: id || '—', color: '#999'};
+}
+function bdPriRank(id) { return ({high:0, medium:1, low:3})[id] ?? 2; }
+
+async function saveBDPrisToFlask(list) {
+  try {
+    await fetch('http://localhost:5001/braindump_priorities', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({priorities: list})
+    });
+  } catch(e) {}
+}
+async function loadBDPrisFromFlask() {
+  try {
+    const res = await fetch('http://localhost:5001/braindump_priorities');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.priorities && data.priorities.length > 0) {
+      saveBDPrisLocal(data.priorities);
+      if (typeof currentPage !== 'undefined' && currentPage === 'braindump') renderBDList();
+    }
+  } catch(e) {}
+}
+
+// ---------- items storage ----------
+function getBDItems() {
+  try { return JSON.parse(localStorage.getItem('braindump_items') || '[]'); } catch { return []; }
+}
+function saveBDItems(items) {
+  localStorage.setItem('braindump_items', JSON.stringify(items));
+  saveBDToFlask(items);
+  try { document.dispatchEvent(new Event('bd-items-changed')); } catch (e) {}
+}
+async function saveBDToFlask(items) {
+  try {
+    await fetch('http://localhost:5001/braindump', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({items})
+    });
+  } catch(e) { /* Flask nahi mila toh ignore */ }
+}
+async function loadBDFromFlask() {
+  try {
+    const res = await fetch('http://localhost:5001/braindump');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.items && data.items.length > 0) {
+      saveBDItems(data.items);
+      renderBDList();
+    }
+  } catch(e) { /* offline mode */ }
+}
+async function saveBDCategoriesToFlask(cats) {
+  try {
+    await fetch('http://localhost:5001/braindump_categories', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({categories: cats})
+    });
+  } catch(e) {}
+}
+async function loadBDCategoriesFromFlask() {
+  try {
+    const res = await fetch('http://localhost:5001/braindump_categories');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.categories && data.categories.length > 0) {
+      saveBDCategoriesLocal(data.categories);
+      renderBDCategorySelect();
+      renderBDCategoryManager();
+    }
+  } catch(e) {}
+}
+
+// ---------- collapsible UI state (saved) ----------
+const BD_UI_DEFAULT = {add:true, filter:true, nodate:true, archive:false};
+function bdGetUI() {
+  try { return Object.assign({}, BD_UI_DEFAULT, JSON.parse(localStorage.getItem('bd_ui') || '{}')); }
+  catch { return Object.assign({}, BD_UI_DEFAULT); }
+}
+function bdToggleUI(k) {
+  const u = bdGetUI(); u[k] = !u[k];
+  localStorage.setItem('bd_ui', JSON.stringify(u));
+  bdApplyUI();
+}
+function bdApplyUI() {
+  const u = bdGetUI();
+  [['add','bd-add-box'],['filter','bd-filter-box'],['nodate','bd-nodate-box'],['archive','bd-archive-box']].forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('collapsed', !u[k]);
+  });
+}
+
+// ---------- category UI ----------
+function renderBDCategorySelect() {
+  const sel = document.getElementById('bd-category');
+  if (!sel) return;
+  const saved = localStorage.getItem('bd__last_cat') || '';
+  const prevSelected = sel.value || saved;
+  const cats = getBDCategories();
+  if (!cats.length) {
+    sel.innerHTML = '<option value="">— No category —</option>';
+    return;
+  }
+  sel.innerHTML = cats.map(c =>
+    `<option value="${bdEsc(c.id)}" ${c.id === prevSelected ? 'selected' : ''}>${bdEsc(c.label)}</option>`
+  ).join('');
+  if (cats.some(c => c.id === saved)) sel.value = saved;
+  if (sel.value) localStorage.setItem('bd__last_cat', sel.value);
+}
+function renderBDCategoryManager() {
+  const container = document.getElementById('bd-cat-list');
+  if (!container) return;
+  const cats = getBDCategories();
+  if (!cats.length) { container.innerHTML = '<span style="font-size:0.8rem;color:var(--text2);">Koi category nahi — neeche se add karo.</span>'; return; }
+  container.innerHTML = cats.map(c => `
+    <div style="display:flex;align-items:center;gap:6px;background:var(--surface2);padding:5px 10px;border-radius:20px;font-size:0.82rem;">
+      <span>${bdEsc(c.label)}</span>
+      <button onclick="deleteBDCategory('${c.id}')" style="background:none;border:none;cursor:pointer;color:var(--text2);font-size:1rem;line-height:1;padding:0 2px;" title="Delete">×</button>
+    </div>
+  `).join('');
+}
+function addBDCategory() {
+  const input = document.getElementById('bd-new-cat-input');
+  const val = input.value.trim();
+  if (!val) { showToast('⚠️ Please enter something!'); return; }
+  const cats = getBDCategories();
+  cats.push({id: 'cat_' + Date.now(), label: val});
+  saveBDCategoriesLocal(cats);
+  saveBDCategoriesToFlask(cats);
+  input.value = '';
+  renderBDList();
+  showToast('✅ Category added successfully!');
+}
+function deleteBDCategory(id) {
+  // Ab default categories bhi delete ho sakti hain
+  const cat = getBDCategories().find(c => c.id === id);
+  const used = getBDItems().filter(i => i.categoryId === id).length;
+  const msg = used
+    ? `"${cat ? cat.label : id}" delete karni hai? ${used} task is category ke hain — wo tasks rahenge (label ke saath).`
+    : `"${cat ? cat.label : id}" delete karni hai?`;
+  if (!confirm(msg)) return;
+  const cats = getBDCategories().filter(c => c.id !== id);
+  saveBDCategoriesLocal(cats);
+  saveBDCategoriesToFlask(cats);
+  bdF.cats = bdF.cats.filter(c => c !== id);
+  renderBDList();
+  showToast('🗑 Category removed!');
+}
+
+// ---------- priority UI ----------
+function renderBDPrioritySelects() {
+  const pris = getBDPriorities();
+  const html = pris.map(p => `<option value="${bdEsc(p.id)}">${bdEsc(p.label)}</option>`).join('');
+  ['bd-priority', 'bd-edit-priority'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = html;
+    if (prev && pris.some(p => p.id === prev)) el.value = prev;
+  });
+  const prioEl = document.getElementById('bd-priority');
+  const saved = localStorage.getItem('bd__last_priority');
+  if (prioEl && saved && pris.some(p => p.id === saved)) prioEl.value = saved;
+}
+function bdAddPriority() {
+  const inp = document.getElementById('bd-new-pri');
+  const name = inp.value.trim();
+  if (!name) { showToast('⚠️ Priority ka naam likho!'); return; }
+  const list = getBDPriorities();
+  if (list.some(p => p.label.toLowerCase().replace(/^\S+\s/, '') === name.toLowerCase())) { showToast('⚠️ Ye priority pehle se hai!'); return; }
+  list.push({id: 'pri_' + Date.now(), label: '● ' + name, color: document.getElementById('bd-new-pri-color').value || '#8e44ad'});
+  saveBDPrisLocal(list); saveBDPrisToFlask(list);
+  inp.value = '';
+  renderBDList();
+  showToast('✅ Priority added!');
+}
+function bdDeletePriority(id) {
+  const p = getBDPriorities().find(x => x.id === id);
+  if (!p || p.builtin) return;
+  const used = getBDItems().filter(i => i.priority === id).length;
+  if (!confirm(`"${p.label}" delete karni hai?` + (used ? ` ${used} task Medium me chale jayenge.` : ''))) return;
+  if (used) {
+    const items = getBDItems();
+    items.forEach(i => { if (i.priority === id) i.priority = 'medium'; });
+    saveBDItems(items);
+  }
+  const list = getBDPriorities().filter(x => x.id !== id);
+  saveBDPrisLocal(list); saveBDPrisToFlask(list);
+  bdF.pris = bdF.pris.filter(x => x !== id);
+  renderBDList();
+}
+
+// ---------- filter state ----------
+let bdF = {from: '', to: '', cats: [], pris: [], status: [], noDate: false, autoToday: true};
+let bdEditId = null;
+let bdFocusSub = null;
+let bdLastRenderDay = '';
+(function () { const t = bdLocalDate(); bdF.from = t; bdF.to = t; })();
+
+function bdMatchBase(i) {
+  if (bdF.cats.length && !bdF.cats.includes(i.categoryId)) return false;
+  if (bdF.pris.length && !bdF.pris.includes(i.priority)) return false;
+  return true;
+}
+// Range me wo sab task jinka [taskDate..deadline] span range se overlap kare (1 se shuru, 3 ko due — beech ke din me bhi dikhega)
+function bdMatchDate(i) {
+  const sp = bdSpan(i); if (!sp) return false;
+  if (bdF.from && sp[1] < bdF.from) return false;
+  if (bdF.to && sp[0] > bdF.to) return false;
+  return true;
+}
+function bdMatchStatus(i) {
+  if (!bdF.status.length) return true;
+  return bdF.status.includes(i.done ? 'done' : 'pending');
+}
+function bdMatchesCurrent(i) {
+  if (!bdMatchBase(i) || !bdMatchStatus(i)) return false;
+  if (bdIsUndated(i)) return true; // no-date section me hamesha niche dikhta hai
+  return !bdF.noDate && bdMatchDate(i);
+}
+
+function bdToggleF(kind, val) {
+  const arr = bdF[kind];
+  const idx = arr.indexOf(val);
+  if (idx >= 0) arr.splice(idx, 1); else arr.push(val);
+  renderBDList();
+}
+function bdToggleNoDate() { bdF.noDate = !bdF.noDate; renderBDList(); }
+function bdFilterDateChange() {
+  bdF.from = document.getElementById('bd-f-from').value;
+  bdF.to = document.getElementById('bd-f-to').value;
+  if (bdF.from && bdF.to && bdF.from > bdF.to) bdF.to = bdF.from;
+  bdF.autoToday = false;
+  renderBDList();
+}
+function bdQuickDate(k) {
+  const t = bdLocalDate();
+  if (k === 'today') { bdF.from = bdF.to = t; bdF.autoToday = true; }
+  else if (k === 'week') { bdF.from = t; bdF.to = bdAddDays(t, 6); bdF.autoToday = false; }
+  else { bdF.from = ''; bdF.to = ''; bdF.autoToday = false; }
+  bdF.noDate = false;
+  renderBDList();
+}
+function bdClearFilters() {
+  bdF.cats = []; bdF.pris = []; bdF.status = []; bdF.noDate = false;
+  bdF.from = ''; bdF.to = ''; bdF.autoToday = false;
+  renderBDList();
+  showToast('🧹 Filters clear — saare dated tasks dikh rahe hain');
+}
+function bdRangeLabel() {
+  const t = bdLocalDate();
+  if (!bdF.from && !bdF.to) return 'All dates';
+  if (bdF.from === bdF.to) return bdF.from === t ? 'Today' : bdFmt(bdF.from);
+  return (bdF.from ? bdFmt(bdF.from) : '…') + ' → ' + (bdF.to ? bdFmt(bdF.to) : '…');
+}
+
+function renderBDFilterUI() {
+  const fromEl = document.getElementById('bd-f-from'), toEl = document.getElementById('bd-f-to');
+  if (fromEl) { fromEl.value = bdF.from; fromEl.disabled = bdF.noDate; }
+  if (toEl) { toEl.value = bdF.to; toEl.disabled = bdF.noDate; }
+  const chip = (on, label, click, extra) => `<span class="bd-chip ${on ? 'on' : ''}" onclick="${click}">${label}${extra || ''}</span>`;
+  const st = document.getElementById('bd-f-status');
+  if (st) st.innerHTML = chip(bdF.status.includes('pending'), '⏳ Pending', "bdToggleF('status','pending')") + chip(bdF.status.includes('done'), '✅ Done', "bdToggleF('status','done')");
+  const cs = document.getElementById('bd-f-cats');
+  if (cs) {
+    const cats = getBDCategories();
+    cs.innerHTML = cats.length ? cats.map(c => chip(bdF.cats.includes(c.id), bdEsc(c.label), `bdToggleF('cats','${c.id}')`)).join('') : '<span style="font-size:0.8rem;color:var(--text2);">Koi category nahi</span>';
+  }
+  const ps = document.getElementById('bd-f-pris');
+  if (ps) ps.innerHTML = getBDPriorities().map(p =>
+    `<span class="bd-chip ${bdF.pris.includes(p.id) ? 'on' : ''}" style="${bdF.pris.includes(p.id) ? '' : 'color:' + p.color + ';'}" onclick="bdToggleF('pris','${p.id}')">${bdEsc(p.label)}${p.builtin ? '' : `<span class="x" onclick="event.stopPropagation();bdDeletePriority('${p.id}')">✕</span>`}</span>`
+  ).join('');
+  const nd = document.getElementById('bd-f-nodate');
+  if (nd) nd.innerHTML = chip(bdF.noDate, '📌 No date', 'bdToggleNoDate()');
+
+  const badge = document.getElementById('bd-filter-badge');
+  if (badge) {
+    const n = (bdF.cats.length ? 1 : 0) + (bdF.pris.length ? 1 : 0) + (bdF.status.length ? 1 : 0);
+    badge.textContent = (bdF.noDate ? 'No date' : bdRangeLabel()) + (n ? ` · +${n}` : '');
+  }
+}
+
+// ---------- add / edit ----------
+function addBrainDump() {
+  const text = document.getElementById('bd-input').value.trim();
+  if (!text) { showToast('⚠️ Kuch likho pehle!'); return; }
+  const catId = document.getElementById('bd-category').value;
+  const cats = getBDCategories();
+  const cat = cats.find(c => c.id === catId) || {id: '', label: 'Uncategorized'};
+  const priority = document.getElementById('bd-priority').value || 'medium';
+  localStorage.setItem('bd__last_cat', catId);
+  localStorage.setItem('bd__last_priority', priority);
+  const taskDate = document.getElementById('bd-task-date').value || null;
+  const deadline = document.getElementById('bd-deadline').value || null;
+  const items = getBDItems();
+  const item = {
+    id: Date.now(), text,
+    categoryId: cat.id, categoryLabel: cat.label,
+    priority, done: false, taskDate, deadline,
+    subtasks: [], archived: false,
+    createdAt: new Date().toISOString()
+  };
+  items.unshift(item);
+  saveBDItems(items);
+  document.getElementById('bd-input').value = '';
+  renderBDList();
+  if (!bdMatchesCurrent(item)) showToast('✅ Added — par current filter me nahi dikhega (Filters check karo)');
+  else showToast('✅ Added!');
+}
+
+function editBDItem(id) {
+  const item = getBDItems().find(i => i.id === id);
+  if (!item) return;
+  bdEditId = id;
+  document.getElementById('bd-edit-text').value = item.text;
+  const cats = getBDCategories();
+  document.getElementById('bd-edit-category').innerHTML = cats.length
+    ? cats.map(c => `<option value="${bdEsc(c.id)}" ${c.id === item.categoryId ? 'selected' : ''}>${bdEsc(c.label)}</option>`).join('')
+    : '<option value="">— No category —</option>';
+  renderBDPrioritySelects();
+  document.getElementById('bd-edit-priority').value = item.priority;
+  document.getElementById('bd-edit-task-date').value = item.taskDate || '';
+  document.getElementById('bd-edit-deadline').value = item.deadline || '';
+  showModal('bd-edit-modal');
+}
+function saveBDEdit() {
+  const id = bdEditId; if (!id) return;
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  const newText = document.getElementById('bd-edit-text').value.trim();
+  if (!newText) { showToast('⚠️ Text cannot be empty!'); return; }
+  it.text = newText;
+  it.categoryId = document.getElementById('bd-edit-category').value;
+  const cat = getBDCategories().find(c => c.id === it.categoryId);
+  it.categoryLabel = cat ? cat.label : (it.categoryId ? it.categoryLabel : 'Uncategorized');
+  it.priority = document.getElementById('bd-edit-priority').value;
+  it.taskDate = document.getElementById('bd-edit-task-date').value || null;
+  it.deadline = document.getElementById('bd-edit-deadline').value || null;
+  saveBDItems(items);
+  closeModal('bd-edit-modal');
+  renderBDList();
+  showToast('✅ Task updated!');
+}
+function deleteBDItem(id) {
+  if (!confirm('Ye task delete karna hai?')) return;
+  saveBDItems(getBDItems().filter(i => i.id !== id));
+  renderBDList();
+  showToast('🗑 Removed!');
+}
+
+// ---------- done / subtasks ----------
+function toggleBDItem(id) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.done = !it.done;
+  if (it.done) it.doneAt = new Date().toISOString(); else delete it.doneAt;
+  if (it.subtasks && it.subtasks.length) it.subtasks.forEach(s => s.done = it.done);
+  saveBDItems(items); renderBDList();
+  if (it.done) showToast('✅ Done!');
+}
+function bdToggleOpen(id) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.open = !it.open; saveBDItems(items); renderBDList();
+}
+function bdOpenAddSub(id) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.open = true; saveBDItems(items); bdFocusSub = id; renderBDList();
+}
+function bdAddSub(id) {
+  const inp = document.getElementById('bd-sub-in-' + id);
+  const text = inp ? inp.value.trim() : '';
+  if (!text) { showToast('⚠️ Subtask likho!'); return; }
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.subtasks = it.subtasks || [];
+  it.subtasks.push({id: Date.now() + Math.floor(Math.random() * 1000), text, done: false});
+  it.open = true;
+  it.done = false; // naya adhura subtask aaya => main task ab complete nahi
+  delete it.doneAt;
+  saveBDItems(items); bdFocusSub = id; renderBDList();
+}
+function bdToggleSub(id, sid) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  const s = (it.subtasks || []).find(x => x.id === sid); if (!s) return;
+  s.done = !s.done;
+  it.done = it.subtasks.length > 0 && it.subtasks.every(x => x.done);
+  if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
+  saveBDItems(items); renderBDList();
+  if (it.done) showToast('🎉 Sab subtasks complete — task done!');
+}
+function bdDelSub(id, sid) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.subtasks = (it.subtasks || []).filter(x => x.id !== sid);
+  if (it.subtasks.length) {
+    it.done = it.subtasks.every(x => x.done);
+    if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
+  }
+  saveBDItems(items); renderBDList();
+}
+
+// ---------- archive ----------
+function bdAutoArchive(items) {
+  // Jo task ka din (aur deadline) beet gaya aur complete nahi hua => kal nahi dikhega, archive ho jayega
+  const today = bdLocalDate(); let changed = false;
+  items.forEach(i => {
+    if (i.archived || i.done) return;
+    const sp = bdSpan(i); if (!sp) return;
+    if (sp[1] < today) {
+      i.archived = true; i.archiveType = 'auto';
+      i.archivedAt = new Date().toISOString(); i.archiveDate = sp[1];
+      changed = true;
+    }
+  });
+  return changed;
+}
+function bdArchiveItem(id) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  it.archived = true; it.archiveType = 'manual'; it.archivedAt = new Date().toISOString();
+  saveBDItems(items); renderBDList();
+  showToast('📦 Archive me bhej diya');
+}
+function bdUnarchive(id) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  const today = bdLocalDate();
+  it.archived = false; delete it.archiveType; delete it.archivedAt; delete it.archiveDate;
+  let msg = '♻️ Unarchived!';
+  const sp = bdSpan(it);
+  if (!it.done && sp && sp[1] < today) {
+    // purani date ka task wapas lao to aaj ke liye reschedule (warna turant dobara archive ho jata)
+    it.taskDate = today;
+    if (it.deadline && it.deadline < today) it.deadline = null;
+    msg = '♻️ Unarchived — aaj ke liye reschedule kar diya';
+  }
+  saveBDItems(items); renderBDList(); showToast(msg);
+}
+
+// ---------- smart sort ----------
+function bdApplyOrder(ids) {
+  const items = getBDItems();
+  const set = new Set(ids);
+  const positions = [];
+  items.forEach((it, idx) => { if (set.has(it.id)) positions.push(idx); });
+  const byId = new Map(items.map(i => [i.id, i]));
+  positions.forEach((pos, k) => { items[pos] = byId.get(ids[k]); });
+  saveBDItems(items);
+}
+function bdSmartSort() {
+  const items = getBDItems().filter(i => !i.archived);
+  const cmp = (a, b) =>
+    (a.done - b.done) ||
+    (bdPriRank(a.priority) - bdPriRank(b.priority)) ||
+    String((bdSpan(a) || ['9999'])[1]).localeCompare(String((bdSpan(b) || ['9999'])[1])) ||
+    String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+  const dated = items.filter(i => !bdIsUndated(i) && bdMatchesCurrent(i)).sort(cmp).map(i => i.id);
+  const undated = items.filter(i => bdIsUndated(i) && bdMatchesCurrent(i)).sort(cmp).map(i => i.id);
+  bdApplyOrder(dated); bdApplyOrder(undated);
+  renderBDList();
+  showToast('✨ Sorted: pending pehle, phir priority, phir deadline');
+}
+
+// ---------- drag to reorder (right side handle, Google Keep jaisa) ----------
+let bdDrag = null;
+function bdScrollBy(dy) {
+  let el = bdDrag && bdDrag.container;
+  while (el && el !== document.body) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop += dy; return; }
+    el = el.parentElement;
+  }
+  window.scrollBy(0, dy);
+}
+function bdStartDrag(e, id) {
+  e.preventDefault();
+  const handle = e.currentTarget;
+  const card = handle.closest('.bd-card'); if (!card) return;
+  const container = card.parentElement;
+  const r = card.getBoundingClientRect();
+  const ph = document.createElement('div');
+  ph.className = 'bd-ph'; ph.style.height = r.height + 'px';
+  container.insertBefore(ph, card);
+  card.classList.add('dragging');
+  card.style.width = r.width + 'px'; card.style.left = r.left + 'px'; card.style.top = r.top + 'px';
+  bdDrag = {id, card, ph, container, handle, offY: e.clientY - r.top, y: e.clientY, raf: 0};
+  try { handle.setPointerCapture(e.pointerId); } catch(_) {}
+  handle.addEventListener('pointermove', bdDragMove);
+  handle.addEventListener('pointerup', bdDragEnd);
+  handle.addEventListener('pointercancel', bdDragEnd);
+  bdDragLoop();
+}
+function bdDragPlace() {
+  const d = bdDrag; if (!d) return;
+  d.card.style.top = (d.y - d.offY) + 'px';
+  const sibs = [...d.container.children].filter(c => c.classList.contains('bd-card') && c !== d.card);
+  let target = null;
+  for (const s of sibs) {
+    const r = s.getBoundingClientRect();
+    if (d.y < r.top + r.height / 2) { target = s; break; }
+  }
+  if (target) { if (d.ph.nextSibling !== target) d.container.insertBefore(d.ph, target); }
+  else if (sibs.length) { const last = sibs[sibs.length - 1]; if (last.nextSibling !== d.ph) last.after(d.ph); }
+}
+function bdDragMove(e) { if (!bdDrag) return; bdDrag.y = e.clientY; bdDragPlace(); }
+function bdDragLoop() {
+  if (!bdDrag) return;
+  const y = bdDrag.y, edge = 90; let dy = 0;
+  if (y < edge) dy = -Math.ceil((edge - y) / 5);
+  else if (y > window.innerHeight - edge) dy = Math.ceil((y - (window.innerHeight - edge)) / 5);
+  if (dy) { bdScrollBy(dy); bdDragPlace(); }
+  bdDrag.raf = requestAnimationFrame(bdDragLoop);
+}
+function bdDragEnd() {
+  const d = bdDrag; if (!d) return;
+  bdDrag = null;
+  cancelAnimationFrame(d.raf);
+  d.handle.removeEventListener('pointermove', bdDragMove);
+  d.handle.removeEventListener('pointerup', bdDragEnd);
+  d.handle.removeEventListener('pointercancel', bdDragEnd);
+  const ids = [];
+  [...d.container.children].forEach(c => {
+    if (c === d.ph) ids.push(d.id);
+    else if (c !== d.card && c.classList.contains('bd-card')) ids.push(Number(c.dataset.id));
+  });
+  bdApplyOrder(ids);
+  renderBDList();
+}
+
+// ---------- rendering ----------
+function bdCardHTML(item, today, inArchive) {
+  const pri = bdPri(item.priority);
+  const subs = item.subtasks || [];
+  const subDone = subs.filter(s => s.done).length;
+  const pct = subs.length ? Math.round(subDone / subs.length * 100) : null;
+  const sp = bdSpan(item);
+  const done = !!item.done;
+
+  // date chips
+  let dateChip = '';
+  if (item.taskDate && item.deadline && item.taskDate !== item.deadline) dateChip = `📅 ${bdFmt(item.taskDate)} → ${bdFmt(item.deadline)}`;
+  else if (item.taskDate) dateChip = `📅 ${bdFmt(item.taskDate)}`;
+  let dlBadge = '';
+  if (item.deadline) {
+    if (done || inArchive) dlBadge = `<span class="bd-meta-chip" style="background:var(--surface2);color:var(--text2);">⏰ ${bdFmt(item.deadline)}</span>`;
+    else if (item.deadline === today) dlBadge = `<span class="bd-meta-chip" style="background:rgba(243,156,18,0.15);color:#f39c12;border:1px solid #f39c12;font-weight:700;">⚠️ Due Today!</span>`;
+    else if (item.deadline > today) dlBadge = `<span class="bd-meta-chip" style="background:rgba(39,174,96,0.12);color:var(--success);border:1px solid var(--success);font-weight:600;">⏰ ${bdDiffDays(today, item.deadline)}d left · ${bdFmt(item.deadline)}</span>`;
+  }
+  const meta = `
+    <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+      ${item.categoryLabel ? `<span class="bd-meta-chip" style="background:var(--surface2);color:var(--text2);">${bdEsc(item.categoryLabel)}</span>` : ''}
+      <span style="font-size:0.72rem;color:${pri.color};font-weight:600;">${bdEsc(pri.label)}</span>
+      ${dateChip ? `<span class="bd-meta-chip" style="background:var(--accent-light);color:var(--accent2);font-weight:600;">${dateChip}</span>` : ''}
+      ${dlBadge}
+      ${pct !== null ? `<span class="bd-meta-chip" style="background:${pct === 100 ? 'rgba(39,174,96,0.15)' : 'var(--surface2)'};color:${pct === 100 ? 'var(--success)' : 'var(--text)'};font-weight:700;">${pct}%</span>` : ''}
+    </div>`;
+
+  if (inArchive) {
+    const why = item.archiveType === 'auto'
+      ? `⏳ Missed${item.archiveDate ? ' · ' + bdFmt(item.archiveDate) : ''}`
+      : '📦 Manually archived';
+    return `
+    <div class="bd-card" data-id="${item.id}" style="border-left-color:${pri.color};opacity:0.85;">
+      <div style="display:flex;align-items:flex-start;gap:10px;">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:0.92rem;font-weight:500;word-break:break-word;${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
+          ${meta}
+          <div style="font-size:0.72rem;color:var(--text2);margin-top:6px;">${why}</div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:2px;margin-top:6px;">
+        <button class="btn btn-ghost btn-sm" onclick="bdUnarchive(${item.id})">♻️ Unarchive</button>
+        <button class="bd-iconbtn" onclick="deleteBDItem(${item.id})" title="Delete">🗑</button>
+      </div>
+    </div>`;
+  }
+
+  const subsHTML = (subs.length || item.open) && item.open ? `
+    <div style="margin:8px 0 0 28px;">
+      ${subs.map(s => `
+        <div class="bd-sub ${s.done ? 'done' : ''}">
+          <input type="checkbox" ${s.done ? 'checked' : ''} onchange="bdToggleSub(${item.id},${s.id})">
+          <span style="flex:1;word-break:break-word;">${bdEsc(s.text)}</span>
+          <button class="bd-iconbtn" style="padding:0 6px;" onclick="bdDelSub(${item.id},${s.id})" title="Remove">×</button>
+        </div>`).join('')}
+      <div style="display:flex;gap:6px;margin-top:6px;">
+        <input type="text" id="bd-sub-in-${item.id}" placeholder="+ Subtask likho" style="flex:1;font-size:0.82rem;padding:6px 10px;"
+          onkeydown="if(event.key==='Enter'){bdAddSub(${item.id});}">
+        <button class="btn btn-primary btn-sm" onclick="bdAddSub(${item.id})">Add</button>
+      </div>
+    </div>` : '';
+
+  const progHTML = subs.length ? `
+    <div style="margin:8px 0 0 28px;cursor:pointer;" onclick="bdToggleOpen(${item.id})">
+      <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--text2);">
+        <span>${item.open ? '▾' : '▸'} Subtasks ${subDone}/${subs.length}</span><span style="font-weight:700;color:${pct === 100 ? 'var(--success)' : 'var(--text2)'};">${pct}% complete</span>
+      </div>
+      <div class="bd-prog-track"><div class="bd-prog-fill" style="width:${pct}%;"></div></div>
+    </div>` : '';
+
+  return `
+  <div class="bd-card" data-id="${item.id}" style="border-left-color:${pri.color};opacity:${done ? '0.65' : '1'};">
+    <div style="display:flex;align-items:flex-start;gap:10px;">
+      <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleBDItem(${item.id})"
+        style="margin-top:3px;width:18px;height:18px;accent-color:var(--accent);cursor:pointer;flex-shrink:0;">
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:0.95rem;font-weight:500;word-break:break-word;${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
+        ${meta}
+      </div>
+      <div class="bd-handle" onpointerdown="bdStartDrag(event,${item.id})" title="Press & drag to rearrange">☰</div>
+    </div>
+    ${progHTML}
+    ${subsHTML}
+    <div style="display:flex;justify-content:flex-end;gap:0;margin-top:6px;">
+      <button class="bd-iconbtn" onclick="bdOpenAddSub(${item.id})" title="Add subtask">➕</button>
+      <button class="bd-iconbtn" onclick="editBDItem(${item.id})" title="Edit">✏️</button>
+      <button class="bd-iconbtn" onclick="bdArchiveItem(${item.id})" title="Archive">📦</button>
+      <button class="bd-iconbtn" onclick="deleteBDItem(${item.id})" title="Delete">🗑</button>
+    </div>
+  </div>`;
+}
+
+function renderBDList() {
+  if (bdDrag) return;
+  const today = bdLocalDate();
+  bdLastRenderDay = today;
+  if (bdF.autoToday) { bdF.from = today; bdF.to = today; }
+
+  const items = getBDItems();
+  if (bdAutoArchive(items)) saveBDItems(items);
+
+  renderBDCategorySelect();
+  renderBDCategoryManager();
+  renderBDPrioritySelects();
+  renderBDFilterUI();
+  bdApplyUI();
+
+  const list = document.getElementById('bd-list');
+  if (!list) return;
+
+  const live = items.filter(i => !i.archived);
+  const archived = items.filter(i => i.archived)
+    .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
+  const dated = bdF.noDate ? [] : live.filter(i => !bdIsUndated(i) && bdMatchDate(i) && bdMatchBase(i) && bdMatchStatus(i));
+  const undated = live.filter(i => bdIsUndated(i) && bdMatchBase(i) && bdMatchStatus(i));
+
+  // stats
+  const stats = document.getElementById('bd-stats');
+  if (stats) {
+    const shown = bdF.noDate ? undated : dated;
+    const p = shown.filter(i => !i.done).length, d = shown.length - p;
+    stats.textContent = `${bdF.noDate ? 'No date' : bdRangeLabel()} · Total: ${shown.length} · Pending: ${p} · Done: ${d}` +
+      (!bdF.noDate && undated.length ? ` · 📌 No date: ${undated.length}` : '') + (archived.length ? ` · 📦 ${archived.length}` : '');
+  }
+
+  // dated list
+  if (bdF.noDate) {
+    list.innerHTML = `<div style="text-align:center;padding:18px;color:var(--text2);font-size:0.85rem;">📌 "No date" filter on hai — sirf bina-date wale tasks neeche dikh rahe hain.</div>`;
+  } else if (!dated.length) {
+    list.innerHTML = `<div style="text-align:center;padding:34px 10px;color:var(--text2);">
+      <div style="font-size:2rem;margin-bottom:10px;">🧠</div>
+      <div>${bdF.status.includes('done') && !bdF.status.includes('pending') ? 'Nothing completed in this range yet!' : 'Is filter/date range me koi task nahi. 🔥'}</div></div>`;
+  } else {
+    list.innerHTML = dated.map(i => bdCardHTML(i, today, false)).join('');
+  }
+
+  // no-date section
+  const ndBox = document.getElementById('bd-nodate-box');
+  const ndList = document.getElementById('bd-nodate-list');
+  const ndCount = document.getElementById('bd-nodate-count');
+  if (ndBox) ndBox.style.display = (undated.length || bdF.noDate) ? '' : 'none';
+  if (ndCount) ndCount.textContent = undated.length;
+  if (ndList) ndList.innerHTML = undated.length
+    ? undated.map(i => bdCardHTML(i, today, false)).join('')
+    : '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Koi no-date task nahi.</div>';
+
+  // archive section
+  const arCount = document.getElementById('bd-archive-count');
+  const arList = document.getElementById('bd-archive-list');
+  if (arCount) arCount.textContent = archived.length;
+  if (arList) arList.innerHTML = archived.length
+    ? archived.map(i => bdCardHTML(i, today, true)).join('')
+    : '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Archive khali hai.</div>';
+
+  renderBDAnalysis(items);
+
+  if (bdFocusSub) {
+    const el = document.getElementById('bd-sub-in-' + bdFocusSub);
+    if (el) el.focus();
+    bdFocusSub = null;
+  }
+}
+
+function renderBDAnalysis(items) {
+  const box = document.getElementById('bd-analysis-content');
+  const title = document.getElementById('bd-analysis-title');
+  if (!box) return;
+  // Manually archived tasks stats se bahar; auto-archived (missed) tasks "not complete" gine jate hain
+  const base = items.filter(i => i.archiveType !== 'manual' && bdMatchBase(i));
+  const pool = bdF.noDate
+    ? base.filter(bdIsUndated)
+    : base.filter(i => !bdIsUndated(i) && bdMatchDate(i));
+  const doneCnt = pool.filter(i => i.done).length;
+  if (title) title.textContent = `📊 Completion Breakdown — ${bdF.noDate ? '📌 No date tasks' : bdRangeLabel()}`;
+
+  if (!pool.length) {
+    box.innerHTML = `<div style="font-size:0.85rem;color:var(--text2);padding:6px 0;">${bdF.noDate ? 'Koi no-date task nahi.' : 'Is date range me koi task nahi.'}</div>`;
+    return;
+  }
+
+  const row = (label, total, done, fill) => {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return `<div style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;">
+        <span>${bdEsc(label)}: ${pct}% TASK COMPLETE</span>
+        <span style="color:var(--text2);font-weight:500;text-transform:none;white-space:nowrap;">${done}/${total}</span>
+      </div>
+      <div style="background:var(--surface2);border-radius:6px;height:10px;overflow:hidden;margin-top:5px;">
+        <div style="height:100%;width:${pct}%;background:${fill};border-radius:6px;transition:width 0.5s;"></div>
+      </div></div>`;
+  };
+  const head = t => `<p style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text2);margin:6px 0 10px;">${t}</p>`;
+
+  // per category
+  const catMap = new Map();
+  pool.forEach(i => {
+    const k = i.categoryId || '';
+    if (!catMap.has(k)) {
+      const c = getBDCategories().find(x => x.id === k);
+      catMap.set(k, {label: c ? c.label : (i.categoryLabel || 'Uncategorized'), total: 0, done: 0});
+    }
+    const g = catMap.get(k); g.total++; if (i.done) g.done++;
+  });
+  const catRows = [...catMap.values()].sort((a, b) => b.total - a.total)
+    .map(g => row(g.label, g.total, g.done, 'linear-gradient(90deg,var(--success),#52c48a)')).join('');
+
+  // per priority
+  const priRows = getBDPriorities().slice().sort((a, b) => bdPriRank(a.id) - bdPriRank(b.id))
+    .map(p => {
+      const g = pool.filter(i => i.priority === p.id);
+      return g.length ? row(p.label, g.length, g.filter(i => i.done).length, p.color) : '';
+    }).join('');
+
+  box.innerHTML = `
+    <div style="font-size:0.8rem;color:var(--text2);margin-bottom:10px;">Overall: ${doneCnt}/${pool.length} tasks complete</div>
+    ${head('Category wise')}${catRows}
+    ${head('Priority wise')}${priRows}`;
+}
+
+// Din badalne par (raat 12 ke baad) auto-archive + "Today" filter refresh
+setInterval(() => {
+  try {
+    if (bdLocalDate() === bdLastRenderDay) return;
+    const it = getBDItems();
+    if (bdAutoArchive(it)) saveBDItems(it);
+    if (typeof currentPage !== 'undefined' && currentPage === 'braindump') renderBDList();
+    else bdLastRenderDay = bdLocalDate();
+  } catch (e) {}
+}, 60000);
+

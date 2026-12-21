@@ -110,6 +110,11 @@ def rclone_sync_all():
 def index():
     return send_from_directory('.', 'journal.html')
 
+@app.route('/<any(js, css):folder>/<path:name>')
+def app_assets(folder, name):
+    return send_from_directory(folder, name)
+
+
 @app.route('/config', methods=['GET'])
 def get_config():
     """Frontend ko current config bhejo"""
