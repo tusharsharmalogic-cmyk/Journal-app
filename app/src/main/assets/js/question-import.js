@@ -22,8 +22,7 @@ const CQ_AI_PROMPT = [
   '- "multi": pick several. Needs "options" (at least 2).',
   '- "yesno": Yes / No buttons.',
   '- "group": several fields inside one answer: "fields": [{"label":"Subject","type":"choice","options":["A","B"]},{"label":"Hours","type":"number"}] (at least 2 fields; a field can be any type, even another group). Add "repeat": true so I can add the same set of fields again and again (rows), good for logs.',
-  '- "bdtasks": read-only list of tasks fetched live from my Brain Dump (Thought Capture) section. Optional "bdCat" = Brain Dump category name (leave out = all categories) and "bdScope" = "today" (tasks dated for today, default) | "today_nodate" (today + tasks without a date) | "all" (all pending). Use it for a morning planning question. No other settings.',
-  '- "bdprogress": at save time it writes how many of those tasks are complete (like 3/5) with the names of done and pending tasks. Same "bdCat" and "bdScope". Use it for a night review question. No other settings.',
+  '- "bdprogress": at save time it writes a live snapshot of the tasks in my Brain Dump (Thought Capture): how many are complete (like 3/5) plus the names of done and pending tasks. Optional "bdCat" = Brain Dump category name (leave out = all categories) and "bdScope" = "today" (tasks dated for today, default) | "today_nodate" (today + tasks without a date) | "all" (all pending). No other settings. The saved answer looks like: "Brain dump [Category] 3/5 complete. Done: A [due 25 Dec] {subtasks 2/4 50%}; B. Pending: C [due 22 Dec] {subtasks 1/3 33%}; D." Here "[due ...]" is that task\'s deadline (if set) and "{subtasks X/Y Z%}" is that task\'s own subtask progress (if the task has subtasks). Use it for a night review question.',
   '',
   'FOLLOW-UPS ("children") - conditional sub-questions, unlimited depth',
   'A child is shown only when its parent\'s answer matches "cond". A child can have its own "children", and so on.',
@@ -202,7 +201,7 @@ function cqImportRefreshLabel() {
 }
 
 // ---- AI JSON ko app ke format me normalise karna (AI thodi galti kare to bhi chale) ----
-const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note', 'bdtasks', 'bdprogress'];
+const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note', 'bdprogress'];
 const CQ_TYPE_ALIAS = {
   string: 'text', textarea: 'text', paragraph: 'text', 'long text': 'text', 'short text': 'text', input: 'text',
   numeric: 'number', integer: 'number', int: 'number', float: 'number', count: 'number',
@@ -212,7 +211,6 @@ const CQ_TYPE_ALIAS = {
   'yes/no': 'yesno', yes_no: 'yesno', 'yes-no': 'yesno', 'yes no': 'yesno', boolean: 'yesno', bool: 'yesno', toggle: 'yesno',
   combo: 'group', composite: 'group', fieldset: 'group',
   info: 'note', comment: 'note',
-  'brain dump tasks': 'bdtasks', braindump_tasks: 'bdtasks', braindump: 'bdtasks', bd_tasks: 'bdtasks', bdtask: 'bdtasks', 'task list': 'bdtasks',
   'brain dump progress': 'bdprogress', braindump_progress: 'bdprogress', bd_progress: 'bdprogress', 'task progress': 'bdprogress', progress: 'bdprogress'
 };
 const CQ_OP_ALIAS = {
