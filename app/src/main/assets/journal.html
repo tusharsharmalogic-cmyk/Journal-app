@@ -1728,6 +1728,7 @@ if(_lockEnabled())lockOpen('unlock',null);
           <button class="btn btn-primary btn-sm" id="cq-import-btn" onclick="cqImportFromAI('add')">➕ Add to selected category</button>
           <button class="btn btn-outline btn-sm" id="cq-replace-btn" onclick="cqImportFromAI('replace')">🔁 Replace all in category</button>
           <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;">📂 Choose JSON from file<input type="file" id="cq-import-file" accept=".json,.txt,application/json,text/plain" style="display:none;" onchange="cqImportPickFile(event)"></label>
+          <button class="btn btn-outline btn-sm" id="cq-export-json-btn" onclick="cqExportCategoryJSON()">⬇ Export category JSON</button>
           <button class="btn btn-ghost btn-sm" onclick="cqImportClearFile();document.getElementById('cq-import-text').value='';cqImportSetStatus('')">Clear</button>
         </div>
         <div id="cq-import-file-info" style="display:none;font-size:0.78rem;margin-top:8px;color:var(--accent);"></div>
@@ -4773,6 +4774,15 @@ function cqCopyEditPrompt() {
     fmt
   ].join('\n');
   cqCopyToClipboard(text, '✅ "' + activeCQCat + '" ke ' + qs.length + ' question(s) + edit prompt copied! AI me paste karo');
+}
+// Selected category ke saare questions ko import-format JSON file me export karo
+function cqExportCategoryJSON() {
+  if (!activeCQCat) { showToast('⚠️ Pehle category chuno'); return; }
+  const qs = (state.settings.categoryQuestions && state.settings.categoryQuestions[activeCQCat]) || [];
+  if (!qs.length) { showToast('⚠️ "' + activeCQCat + '" me abhi koi question nahi hai'); return; }
+  const slug = String(activeCQCat).replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'category';
+  downloadFile(JSON.stringify(qs.map(cqExportQ), null, 2), 'questions_' + slug + '_' + new Date().toISOString().slice(0,10) + '.json', 'application/json');
+  showToast('✅ "' + activeCQCat + '" ke ' + qs.length + ' question(s) export ho gaye!');
 }
 function cqCopyAIPrompt() { cqCopyToClipboard(CQ_AI_PROMPT, '✅ Prompt copied! AI me paste karke apni request likho'); }
 
