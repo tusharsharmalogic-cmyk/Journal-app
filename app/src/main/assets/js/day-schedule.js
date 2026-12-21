@@ -14,7 +14,6 @@ const CQ_TYPES = [
   { v: 'multi',  label: 'Multi-select (pick many)' },
   { v: 'yesno',  label: 'Yes / No' },
   { v: 'group',  label: 'Multiple fields (combo)' },
-  { v: 'bdtasks',    label: '🧠 Brain dump tasks (fetch list)' },
   { v: 'bdprogress', label: '✅ Brain dump progress (done count + names)' }
 ];
 let cqFields = {};   // index -> field widget of the question currently shown in the write form

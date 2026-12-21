@@ -50,11 +50,52 @@ function buildQField(spec, opts) {
         body.appendChild(sm); body.appendChild(bar);
       }
       d.tasks.forEach(function (t) {
-        const row = document.createElement('div');
-        row.style.cssText = 'font-size:0.88rem;line-height:1.5;padding:2px 0;word-break:break-word;' +
-          (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
-        row.textContent = (t.done ? '☑ ' : '☐ ') + t.text;
-        body.appendChild(row);
+        if (isProg) {
+          const card = document.createElement('div');
+          card.style.cssText = 'padding:6px 0;border-top:1px solid var(--border);';
+          const row = document.createElement('div');
+          row.style.cssText = 'font-size:0.88rem;line-height:1.5;word-break:break-word;' +
+            (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
+          row.textContent = (t.done ? '☑ ' : '☐ ') + t.text;
+          card.appendChild(row);
+          if (t.deadline) {
+            const dl = document.createElement('div');
+            dl.style.cssText = 'font-size:0.72rem;color:var(--accent2);margin-top:2px;';
+            dl.textContent = '⏰ ' + bdFmt(t.deadline);
+            card.appendChild(dl);
+          }
+          const subs = t.subtasks || [];
+          if (subs.length) {
+            const sd = subs.filter(s => s.done).length;
+            const spct = Math.round(sd * 100 / subs.length);
+            const head = document.createElement('div');
+            head.style.cssText = 'font-size:0.72rem;color:var(--text2);display:flex;justify-content:space-between;margin-top:4px;';
+            head.innerHTML = '<span>Subtasks ' + sd + '/' + subs.length + '</span><span>' + spct + '%</span>';
+            card.appendChild(head);
+            const sbar = document.createElement('div');
+            sbar.style.cssText = 'height:4px;border-radius:3px;background:var(--border);overflow:hidden;margin-top:2px;';
+            const sfill = document.createElement('div');
+            sfill.style.cssText = 'height:100%;width:' + spct + '%;background:var(--success);';
+            sbar.appendChild(sfill);
+            card.appendChild(sbar);
+            const sList = document.createElement('div');
+            sList.style.cssText = 'margin-top:3px;font-size:0.78rem;line-height:1.4;';
+            subs.forEach(s => {
+              const srow = document.createElement('div');
+              srow.style.cssText = (s.done ? 'text-decoration:line-through;color:var(--text2);' : '');
+              srow.textContent = (s.done ? '✓ ' : '○ ') + s.text;
+              sList.appendChild(srow);
+            });
+            card.appendChild(sList);
+          }
+          body.appendChild(card);
+        } else {
+          const row = document.createElement('div');
+          row.style.cssText = 'font-size:0.88rem;line-height:1.5;padding:2px 0;word-break:break-word;' +
+            (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
+          row.textContent = (t.done ? '☑ ' : '☐ ') + t.text;
+          body.appendChild(row);
+        }
       });
     };
     const rb = cqMkBtn('🔄 Refresh', paint);

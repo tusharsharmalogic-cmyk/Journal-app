@@ -89,7 +89,15 @@ function bdQuestionData(spec) {
     if (!sp) return scope === 'today_nodate';
     return sp[0] <= today && today <= sp[1];
   }).sort((a, b) => (!!a.done - !!b.done) || (bdPriRank(a.priority) - bdPriRank(b.priority)))
-    .map(i => ({ text: String(i.text || '').replace(/\s+/g, ' ').trim(), done: !!i.done }));
+    .map(i => ({
+      text: String(i.text || '').replace(/\s+/g, ' ').trim(),
+      done: !!i.done,
+      deadline: i.deadline || null,
+      subtasks: (i.subtasks || []).map(s => ({
+        text: String(s.text || '').replace(/\s+/g, ' ').trim(),
+        done: !!s.done
+      }))
+    }));
   return {
     label: bdCatLabel(catId), scopeLabel: bdScopeLabel(scope), tasks: tasks,
     total: tasks.length, doneN: tasks.filter(t => t.done).length
@@ -98,14 +106,25 @@ function bdQuestionData(spec) {
 function bdQuestionText(spec, type) {
   const d = bdQuestionData(spec);
   if (!d.total) return '';
-  const done = d.tasks.filter(t => t.done).map(t => t.text);
-  const pend = d.tasks.filter(t => !t.done).map(t => t.text);
+  const fmtT = function (t) {
+    let s = t.text;
+    if (t.deadline) s += ' [due ' + bdFmt(t.deadline) + ']';
+    const subs = t.subtasks || [];
+    if (subs.length) {
+      const sd = subs.filter(x => x.done).length;
+      const spct = Math.round(sd * 100 / subs.length);
+      s += ' {subtasks ' + sd + '/' + subs.length + ' ' + spct + '%}';
+    }
+    return s;
+  };
+  const done = d.tasks.filter(t => t.done).map(fmtT);
+  const pend = d.tasks.filter(t => !t.done).map(fmtT);
   if (type === 'bdprogress') {
     return 'Brain dump [' + d.label + '] ' + d.doneN + '/' + d.total + ' complete. Done: ' +
       (done.length ? done.join('; ') : 'none') + '. Pending: ' + (pend.length ? pend.join('; ') : 'none') + '.';
   }
   return 'Brain dump [' + d.label + '] ' + d.total + ' task(s): ' +
-    d.tasks.map(t => t.text + (t.done ? ' (done)' : '')).join('; ');
+    d.tasks.map(t => fmtT(t) + (t.done ? ' (done)' : '')).join('; ');
 }
 // Brain Dump badalte hi form me dikh rahe widgets refresh ho jayein
 function bdLiveRegister(root, fn) {
