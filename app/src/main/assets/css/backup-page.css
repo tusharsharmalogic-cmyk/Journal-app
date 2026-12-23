@@ -37,3 +37,27 @@
         .bd-date-grid input[type="date"]{font-size:0.9rem;}
       }
       #bd-task-date, #bd-deadline{width:100%;min-width:0;box-sizing:border-box;}
+
+/* ---------- Thought Capture: minimal, full-width ---------- */
+#page-braindump{padding:0 0 12px;max-width:100%;}
+#page-braindump .bd-head{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:10px 12px;}
+#page-braindump .bd-head h2{font-size:1.15rem;}
+.bd-headbtn{background:none;border:none;color:var(--text2);font-size:1.15rem;padding:4px 10px;cursor:pointer;}
+#page-braindump #bd-stats{margin:0 !important;padding:0 12px 6px;font-size:0.68rem !important;}
+#page-braindump .bd-card{margin:0;border-radius:0;box-shadow:none;border-left-width:3px;border-bottom:1px solid var(--surface2);padding:12px 10px 6px;}
+#page-braindump .bd-card.dragging{box-shadow:0 10px 32px rgba(0,0,0,0.35);}
+#page-braindump .bd-ph{margin:0;border-radius:0;}
+#page-braindump .bd-title{font-size:1.08rem;font-weight:600;line-height:1.35;word-break:break-word;}
+#page-braindump .bd-check{width:20px;height:20px;margin-top:2px;flex-shrink:0;accent-color:var(--accent);cursor:pointer;}
+#page-braindump .bd-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:3px;}
+#page-braindump .bd-meta span{font-size:0.64rem !important;}
+#page-braindump .bd-meta-chip{padding:0 6px;}
+#page-braindump .bd-handle{font-size:1rem;opacity:0.5;}
+#page-braindump .bd-actions{display:flex;justify-content:flex-end;gap:4px;margin-top:2px;}
+#page-braindump .bd-actions .bd-iconbtn{font-size:0.72rem;padding:4px 8px;opacity:0.6;}
+#page-braindump .bd-box{margin:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--surface2);}
+#page-braindump .bd-box-head{padding:11px 12px;font-size:0.82rem;}
+#page-braindump .bd-box-body{padding:0 12px 14px;}
+#page-braindump #bd-nodate-box{margin-top:0 !important;}
+#page-braindump #bd-archive-box{margin-top:0 !important;}
+#page-braindump #bd-nodate-box > .bd-box-body,#page-braindump #bd-archive-box > .bd-box-body{padding:0 0 4px !important;}

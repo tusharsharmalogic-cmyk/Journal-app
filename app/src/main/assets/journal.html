@@ -277,8 +277,28 @@
   <!-- ======= BACKUP PAGE ======= -->
   <div class="page" id="page-braindump">
 
-    <div class="section-header">
+    <div class="section-header bd-head">
       <h2>🧠 Thought Capture</h2>
+      <div>
+        <button class="bd-headbtn" onclick="bdJump('add')" title="New task">＋</button>
+        <button class="bd-headbtn" onclick="bdJump('filter')" title="Filters">🔍</button>
+      </div>
+    </div>
+
+    <!-- Stats bar -->
+    <div id="bd-stats" style="font-size:0.8rem;color:var(--text2);margin-bottom:14px;font-family:var(--font-mono);"></div>
+
+    <!-- Task list (dated) -->
+    <div id="bd-list"></div>
+
+    <!-- No date section -->
+    <div class="bd-box" id="bd-nodate-box" style="display:none;margin-top:18px;">
+      <div class="bd-box-head" onclick="bdToggleUI('nodate')">
+        <span>📌 No Date Tasks <span class="bd-badge" id="bd-nodate-count"></span></span><span class="bd-chev">▾</span>
+      </div>
+      <div class="bd-box-body" style="padding-top:2px;">
+        <div id="bd-nodate-list"></div>
+      </div>
     </div>
 
     <!-- ===== Add Task (collapsible) ===== -->
@@ -317,7 +337,7 @@
       </div>
     </div>
 
-    <!-- ===== Filters (collapsible) ===== -->
+        <!-- ===== Filters (collapsible) ===== -->
     <div class="bd-box" id="bd-filter-box">
       <div class="bd-box-head" onclick="bdToggleUI('filter')">
         <span>🔍 Filters <span class="bd-badge" id="bd-filter-badge"></span></span><span class="bd-chev">▾</span>
@@ -358,26 +378,12 @@
       </div>
     </div>
 
-    <!-- Stats bar -->
-    <div id="bd-stats" style="font-size:0.8rem;color:var(--text2);margin-bottom:14px;font-family:var(--font-mono);"></div>
-
-    <!-- Task list (dated) -->
-    <div id="bd-list"></div>
-
-    <!-- No date section -->
-    <div class="bd-box" id="bd-nodate-box" style="display:none;margin-top:18px;">
-      <div class="bd-box-head" onclick="bdToggleUI('nodate')">
-        <span>📌 No Date Tasks <span class="bd-badge" id="bd-nodate-count"></span></span><span class="bd-chev">▾</span>
-      </div>
-      <div class="bd-box-body" style="padding-top:2px;">
-        <div id="bd-nodate-list"></div>
-      </div>
-    </div>
-
     <!-- Breakdown -->
-    <div id="bd-analysis" style="margin-top:24px;">
-      <div class="chart-section" style="border:1.5px solid var(--success);background:rgba(39,174,96,0.06);">
-        <h3 style="color:var(--success);" id="bd-analysis-title">📊 Completion Breakdown</h3>
+    <div class="bd-box" id="bd-analysis-box">
+      <div class="bd-box-head" onclick="bdToggleUI('analysis')">
+        <span id="bd-analysis-title">📊 Completion Breakdown</span><span class="bd-chev">▾</span>
+      </div>
+      <div class="bd-box-body">
         <div id="bd-analysis-content"></div>
       </div>
     </div>

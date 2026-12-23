@@ -68,6 +68,9 @@ class MainActivity : AppCompatActivity() {
 
     inner class Bridge {
         @JavascriptInterface
+        fun setQuickCategories(json: String) = QuickTasks.setCategories(applicationContext, json)
+
+        @JavascriptInterface
         fun getQuickTasks(): String = QuickTasks.all(applicationContext)
 
         @JavascriptInterface

@@ -18,15 +18,38 @@ object QuickTasks {
     @Synchronized
     fun all(c: Context): String = prefs(c).getString(KEY, "[]") ?: "[]"
 
+    fun setCategories(c: Context, json: String) {
+        prefs(c).edit().putString("categories", json).apply()
+    }
+
+    // App ki categories; app ek baar bhi na khuli ho to default wali
+    fun categories(c: Context): List<Pair<String, String>> {
+        val saved = prefs(c).getString("categories", null)
+            ?: return listOf("video" to "📹 Watch Later", "idea" to "💡 Idea", "kaam" to "✅ Task",
+                "padhai" to "📚 Study", "baad" to "⏳ Post-Exam", "other" to "🗂 Other")
+        val list = JSONArray(saved)
+        return (0 until list.length()).map {
+            val o = list.getJSONObject(it)
+            o.getString("id") to o.getString("label")
+        }
+    }
+
+    fun lastCategory(c: Context): String = prefs(c).getString("last_cat", "kaam") ?: "kaam"
+
     @Synchronized
-    fun add(c: Context, text: String, priority: String): Boolean {
+    fun add(c: Context, text: String, priority: String, category: Pair<String, String>,
+            taskDate: String?, deadline: String?): Boolean {
         val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
         iso.timeZone = TimeZone.getTimeZone("UTC")
         val now = System.currentTimeMillis()
         val list = JSONArray(all(c))
         list.put(JSONObject().put("id", now).put("text", text)
-            .put("priority", priority).put("createdAt", iso.format(Date(now))))
-        return prefs(c).edit().putString(KEY, list.toString()).commit()
+            .put("priority", priority).put("createdAt", iso.format(Date(now)))
+            .put("categoryId", category.first).put("categoryLabel", category.second)
+            .put("taskDate", taskDate ?: JSONObject.NULL)
+            .put("deadline", deadline ?: JSONObject.NULL))
+        return prefs(c).edit().putString(KEY, list.toString())
+            .putString("last_cat", category.first).commit()
     }
 
     @Synchronized

@@ -41,6 +41,7 @@
             android:name=".QuickAddActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout"
             android:taskAffinity=""
             android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
 

@@ -153,6 +153,11 @@ function getBDCategories() {
 }
 function saveBDCategoriesLocal(cats) {
   localStorage.setItem('bd_categories', JSON.stringify(cats));
+  bdSendCatsToNative();
+}
+// Quick Task popup ko app wali categories do
+function bdSendCatsToNative() {
+  try { window.Android.setQuickCategories(JSON.stringify(getBDCategories())); } catch (e) {}
 }
 
 // ---------- priorities (custom add kar sakte ho) ----------
@@ -220,8 +225,10 @@ function bdMergeQuick(items, pending) {
   const have = new Set(items.map(i => i.id));
   const fresh = pending.filter(p => !have.has(p.id)).map(p => ({
     id: p.id, text: p.text,
-    categoryId: cat.id, categoryLabel: cat.label,
-    priority: p.priority, done: false, taskDate: null, deadline: null,
+    categoryId: p.categoryId !== undefined ? p.categoryId : cat.id,
+    categoryLabel: p.categoryId !== undefined ? p.categoryLabel : cat.label,
+    priority: p.priority, done: false,
+    taskDate: p.taskDate || null, deadline: p.deadline || null,
     subtasks: [], archived: false,
     createdAt: p.createdAt
   }));
@@ -247,6 +254,7 @@ async function bdPushItems(items, pending) {
 }
 
 async function loadBDFromFlask() {
+  bdSendCatsToNative();
   // Server ka wait kiye bina pehle hi dikha do
   const early = bdReadQuickTasks();
   if (early.length) bdShowItems(bdMergeQuick(getBDItems(), early));
@@ -266,6 +274,7 @@ async function loadBDFromFlask() {
 
 // App wapas saamne aaye to (band kiye bina) naye quick tasks le aao
 async function syncQuickTasks() {
+  bdSendCatsToNative();
   const pending = bdReadQuickTasks();
   if (!pending.length) return;
   if (!bdServerLoaded) return loadBDFromFlask();
@@ -296,7 +305,7 @@ async function loadBDCategoriesFromFlask() {
 }
 
 // ---------- collapsible UI state (saved) ----------
-const BD_UI_DEFAULT = {add:true, filter:true, nodate:true, archive:false};
+const BD_UI_DEFAULT = {add:false, filter:false, nodate:true, analysis:true, archive:false};
 function bdGetUI() {
   try { return Object.assign({}, BD_UI_DEFAULT, JSON.parse(localStorage.getItem('bd_ui') || '{}')); }
   catch { return Object.assign({}, BD_UI_DEFAULT); }
@@ -308,10 +317,18 @@ function bdToggleUI(k) {
 }
 function bdApplyUI() {
   const u = bdGetUI();
-  [['add','bd-add-box'],['filter','bd-filter-box'],['nodate','bd-nodate-box'],['archive','bd-archive-box']].forEach(([k, id]) => {
+  [['add','bd-add-box'],['filter','bd-filter-box'],['nodate','bd-nodate-box'],['archive','bd-archive-box'],['analysis','bd-analysis-box']].forEach(([k, id]) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('collapsed', !u[k]);
   });
+}
+
+// Header ke button: box kholo aur wahan tak le jao
+function bdJump(k) {
+  if (!bdGetUI()[k]) bdToggleUI(k);
+  const box = document.getElementById('bd-' + k + '-box');
+  if (box) box.scrollIntoView({behavior: 'smooth', block: 'start'});
+  if (k === 'add') { const i = document.getElementById('bd-input'); if (i) i.focus({preventScroll: true}); }
 }
 
 // ---------- category UI ----------
@@ -774,7 +791,7 @@ function bdCardHTML(item, today, inArchive) {
     else if (item.deadline > today) dlBadge = `<span class="bd-meta-chip" style="background:rgba(39,174,96,0.12);color:var(--success);border:1px solid var(--success);font-weight:600;">⏰ ${bdDiffDays(today, item.deadline)}d left · ${bdFmt(item.deadline)}</span>`;
   }
   const meta = `
-    <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+    <div class="bd-meta">
       ${item.categoryLabel ? `<span class="bd-meta-chip" style="background:var(--surface2);color:var(--text2);">${bdEsc(item.categoryLabel)}</span>` : ''}
       <span style="font-size:0.72rem;color:${pri.color};font-weight:600;">${bdEsc(pri.label)}</span>
       ${dateChip ? `<span class="bd-meta-chip" style="background:var(--accent-light);color:var(--accent2);font-weight:600;">${dateChip}</span>` : ''}
@@ -790,7 +807,7 @@ function bdCardHTML(item, today, inArchive) {
     <div class="bd-card" data-id="${item.id}" style="border-left-color:${pri.color};opacity:0.85;">
       <div style="display:flex;align-items:flex-start;gap:10px;">
         <div style="flex:1;min-width:0;">
-          <div style="font-size:0.92rem;font-weight:500;word-break:break-word;${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
+          <div class="bd-title" style="${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
           ${meta}
           <div style="font-size:0.72rem;color:var(--text2);margin-top:6px;">${why}</div>
         </div>
@@ -829,16 +846,16 @@ function bdCardHTML(item, today, inArchive) {
   <div class="bd-card" data-id="${item.id}" style="border-left-color:${pri.color};opacity:${done ? '0.65' : '1'};">
     <div style="display:flex;align-items:flex-start;gap:10px;">
       <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleBDItem(${item.id})"
-        style="margin-top:3px;width:18px;height:18px;accent-color:var(--accent);cursor:pointer;flex-shrink:0;">
+        class="bd-check">
       <div style="flex:1;min-width:0;">
-        <div style="font-size:0.95rem;font-weight:500;word-break:break-word;${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
+        <div class="bd-title" style="${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
         ${meta}
       </div>
       <div class="bd-handle" onpointerdown="bdStartDrag(event,${item.id})" title="Press & drag to rearrange">☰</div>
     </div>
     ${progHTML}
     ${subsHTML}
-    <div style="display:flex;justify-content:flex-end;gap:0;margin-top:6px;">
+    <div class="bd-actions">
       <button class="bd-iconbtn" onclick="bdOpenAddSub(${item.id})" title="Add subtask">➕</button>
       <button class="bd-iconbtn" onclick="editBDItem(${item.id})" title="Edit">✏️</button>
       <button class="bd-iconbtn" onclick="bdArchiveItem(${item.id})" title="Archive">📦</button>

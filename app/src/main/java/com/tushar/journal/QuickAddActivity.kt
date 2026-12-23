@@ -1,22 +1,35 @@
 package com.tushar.journal
 
+import android.app.DatePickerDialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import java.util.Calendar
+import java.util.Locale
 
 class QuickAddActivity : AppCompatActivity() {
+
+    private var taskDate: String? = null
+    private var deadline: String? = null
+    private var count = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Quick Task"
+        // Sirf Close (ya back) se band ho, bahar tap se nahi
+        setFinishOnTouchOutside(false)
         val pad = (20 * resources.displayMetrics.density).toInt()
 
         val input = EditText(this).apply {
@@ -26,6 +39,14 @@ class QuickAddActivity : AppCompatActivity() {
                     InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 2
         }
+
+        val saved = QuickTasks.categories(applicationContext)
+        val categories = if (saved.isEmpty()) listOf("" to "Uncategorized") else saved
+        val spinner = Spinner(this)
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            categories.map { it.second })
+        val last = QuickTasks.lastCategory(applicationContext)
+        spinner.setSelection(categories.indexOfFirst { it.first == last }.coerceAtLeast(0))
 
         val priorities = listOf("low" to "Low", "medium" to "Medium", "high" to "High")
         val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
@@ -37,30 +58,74 @@ class QuickAddActivity : AppCompatActivity() {
         }
         group.check(2)
 
+        val status = TextView(this)
+
         val save = Button(this).apply { text = "Save" }
         save.setOnClickListener {
             val text = input.text.toString().trim()
             val priority = priorities[(group.checkedRadioButtonId - 1).coerceIn(0, 2)].first
+            val category = categories[spinner.selectedItemPosition.coerceAtLeast(0)]
             if (text.isEmpty()) {
                 input.error = "Kuch likho pehle"
-            } else if (QuickTasks.add(applicationContext, text, priority)) {
-                Toast.makeText(this, "Task saved", Toast.LENGTH_SHORT).show()
-                finish()
+            } else if (QuickTasks.add(applicationContext, text, priority, category, taskDate, deadline)) {
+                count++
+                status.text = "✅ $count task saved"
+                input.text.clear()
+                input.requestFocus()
             } else {
                 Toast.makeText(this, "Save fail hua", Toast.LENGTH_LONG).show()
             }
+        }
+
+        val close = Button(this).apply { text = "Close" }
+        close.setOnClickListener { finish() }
+
+        val buttons = LinearLayout(this).apply {
+            addView(close, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(save, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(input)
+            addView(spinner)
             addView(group)
-            addView(save)
+            addView(dateRow("📅 Task Date") { taskDate = it })
+            addView(dateRow("⏰ Deadline") { deadline = it })
+            addView(status)
+            addView(buttons)
         }
-        setContentView(box)
+        setContentView(ScrollView(this).apply { addView(box) })
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
         input.requestFocus()
+    }
+
+    private fun dateRow(label: String, onPick: (String?) -> Unit): LinearLayout {
+        val pick = Button(this).apply { text = label }
+        val clear = Button(this).apply { text = "✕" }
+        pick.setOnClickListener {
+            val now = Calendar.getInstance()
+            val dialog = DatePickerDialog(this, { _, y, m, d ->
+                val date = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+                onPick(date)
+                pick.text = "$label: $date"
+            }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH))
+            // Purani date wala task turant archive ho jata, isliye aaj se pehle nahi
+            dialog.datePicker.minDate = System.currentTimeMillis() - 1000
+            dialog.show()
+        }
+        clear.setOnClickListener {
+            onPick(null)
+            pick.text = label
+        }
+        return LinearLayout(this).apply {
+            addView(pick, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(clear)
+        }
     }
 }
