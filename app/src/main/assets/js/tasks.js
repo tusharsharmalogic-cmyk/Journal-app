@@ -196,10 +196,41 @@ async function loadBDPrisFromFlask() {
 
 // ---------- items storage ----------
 function getBDItems() {
-  try { return JSON.parse(localStorage.getItem('braindump_items') || '[]'); } catch { return []; }
+  try { return bdApplyTicks(JSON.parse(localStorage.getItem('braindump_items') || '[]')); } catch { return []; }
+}
+function bdReadTicks() {
+  try { return JSON.parse(window.Android.getTaskTicks()); } catch (e) { return {}; }
+}
+function bdApplyTicks(items) {
+  const ticks = bdReadTicks();
+  items.forEach(i => {
+    const k = ticks[i.id]; if (!k) return;
+    const subs = i.subtasks || [];
+    i.done = k.done;
+    if (k.done) {
+      i.doneAt = k.at;
+      subs.forEach(s => s.done = true);
+      if (i.archiveType === 'auto') { i.archived = false; delete i.archiveType; delete i.archivedAt; delete i.archiveDate; }
+    } else {
+      delete i.doneAt;
+      if (subs.length && subs.every(s => s.done)) subs.forEach(s => s.done = false);
+    }
+  });
+  return items;
+}
+// App me khud badla to tile wala purana tick hata do
+function bdDropTick(id) {
+  try { window.Android.dropTaskTick(String(id)); } catch (e) {}
+}
+// Tile ki list ke liye tasks aur filter ki copy
+function bdSendSnapshot(items) {
+  try {
+    window.Android.setTaskSnapshot(JSON.stringify({filter: bdF, items: items.filter(i => !i.archived)}));
+  } catch (e) {}
 }
 function saveBDItems(items) {
   localStorage.setItem('braindump_items', JSON.stringify(items));
+  bdSendSnapshot(items);
   saveBDToFlask(items);
   try { document.dispatchEvent(new Event('bd-items-changed')); } catch (e) {}
 }
@@ -238,11 +269,12 @@ function bdMergeQuick(items, pending) {
 function bdShowItems(items) {
   localStorage.setItem('braindump_items', JSON.stringify(items));
   renderBDList();
+  bdSendSnapshot(items);
   try { document.dispatchEvent(new Event('bd-items-changed')); } catch (e) {}
 }
 
 // Server par save confirm hone ke baad hi pending list se hatao
-async function bdPushItems(items, pending) {
+async function bdPushItems(items, pending, ticks) {
   try {
     const res = await fetch('http://localhost:5001/braindump', {
       method: 'POST',
@@ -250,6 +282,8 @@ async function bdPushItems(items, pending) {
       body: JSON.stringify({items})
     });
     if (res.ok && pending.length) window.Android.removeQuickTasks(JSON.stringify(pending.map(p => p.id)));
+    const ids = Object.keys(ticks);
+    if (res.ok && ids.length) window.Android.removeTaskTicks(JSON.stringify(Object.fromEntries(ids.map(id => [id, ticks[id].at]))));
   } catch(e) { /* agli baar phir try hoga */ }
 }
 
@@ -257,7 +291,7 @@ async function loadBDFromFlask() {
   bdSendCatsToNative();
   // Server ka wait kiye bina pehle hi dikha do
   const early = bdReadQuickTasks();
-  if (early.length) bdShowItems(bdMergeQuick(getBDItems(), early));
+  if (early.length || Object.keys(bdReadTicks()).length) bdShowItems(bdApplyTicks(bdMergeQuick(getBDItems(), early)));
   try {
     const res = await fetch('http://localhost:5001/braindump');
     if (!res.ok) return;
@@ -265,10 +299,11 @@ async function loadBDFromFlask() {
     bdServerLoaded = true;
     const pending = bdReadQuickTasks();
     const fromServer = data.items && data.items.length > 0;
-    if (!fromServer && !pending.length) return;
-    const items = bdMergeQuick(fromServer ? data.items : getBDItems(), pending);
+    const ticks = bdReadTicks();
+    if (!fromServer && !pending.length && !Object.keys(ticks).length) return;
+    const items = bdApplyTicks(bdMergeQuick(fromServer ? data.items : getBDItems(), pending));
     bdShowItems(items);
-    await bdPushItems(items, pending);
+    await bdPushItems(items, pending, ticks);
   } catch(e) { /* offline mode */ }
 }
 
@@ -276,11 +311,12 @@ async function loadBDFromFlask() {
 async function syncQuickTasks() {
   bdSendCatsToNative();
   const pending = bdReadQuickTasks();
-  if (!pending.length) return;
+  const ticks = bdReadTicks();
+  if (!pending.length && !Object.keys(ticks).length) return;
   if (!bdServerLoaded) return loadBDFromFlask();
-  const items = bdMergeQuick(getBDItems(), pending);
+  const items = bdApplyTicks(bdMergeQuick(getBDItems(), pending));
   bdShowItems(items);
-  await bdPushItems(items, pending);
+  await bdPushItems(items, pending, ticks);
 }
 async function saveBDCategoriesToFlask(cats) {
   try {
@@ -436,7 +472,10 @@ let bdF = {from: '', to: '', cats: [], pris: [], status: [], noDate: false, auto
 let bdEditId = null;
 let bdFocusSub = null;
 let bdLastRenderDay = '';
-(function () { const t = bdLocalDate(); bdF.from = t; bdF.to = t; })();
+(function () {
+  try { Object.assign(bdF, JSON.parse(localStorage.getItem('bd_filter') || '{}')); } catch (e) {}
+  if (bdF.autoToday) { const t = bdLocalDate(); bdF.from = t; bdF.to = t; }
+})();
 
 function bdMatchBase(i) {
   if (bdF.cats.length && !bdF.cats.includes(i.categoryId)) return false;
@@ -472,10 +511,12 @@ function bdFilterDateChange() {
   bdF.to = document.getElementById('bd-f-to').value;
   if (bdF.from && bdF.to && bdF.from > bdF.to) bdF.to = bdF.from;
   bdF.autoToday = false;
+  bdF.span = '';
   renderBDList();
 }
 function bdQuickDate(k) {
   const t = bdLocalDate();
+  bdF.span = k === 'week' ? 'week' : '';
   if (k === 'today') { bdF.from = bdF.to = t; bdF.autoToday = true; }
   else if (k === 'week') { bdF.from = t; bdF.to = bdAddDays(t, 6); bdF.autoToday = false; }
   else { bdF.from = ''; bdF.to = ''; bdF.autoToday = false; }
@@ -484,7 +525,7 @@ function bdQuickDate(k) {
 }
 function bdClearFilters() {
   bdF.cats = []; bdF.pris = []; bdF.status = []; bdF.noDate = false;
-  bdF.from = ''; bdF.to = ''; bdF.autoToday = false;
+  bdF.from = ''; bdF.to = ''; bdF.autoToday = false; bdF.span = '';
   renderBDList();
   showToast('🧹 Filters clear — saare dated tasks dikh rahe hain');
 }
@@ -596,7 +637,7 @@ function toggleBDItem(id) {
   it.done = !it.done;
   if (it.done) it.doneAt = new Date().toISOString(); else delete it.doneAt;
   if (it.subtasks && it.subtasks.length) it.subtasks.forEach(s => s.done = it.done);
-  saveBDItems(items); renderBDList();
+  bdDropTick(id); saveBDItems(items); renderBDList();
   if (it.done) showToast('✅ Done!');
 }
 function bdToggleOpen(id) {
@@ -620,7 +661,7 @@ function bdAddSub(id) {
   it.open = true;
   it.done = false; // naya adhura subtask aaya => main task ab complete nahi
   delete it.doneAt;
-  saveBDItems(items); bdFocusSub = id; renderBDList();
+  bdDropTick(id); saveBDItems(items); bdFocusSub = id; renderBDList();
 }
 function bdToggleSub(id, sid) {
   const items = getBDItems();
@@ -629,7 +670,7 @@ function bdToggleSub(id, sid) {
   s.done = !s.done;
   it.done = it.subtasks.length > 0 && it.subtasks.every(x => x.done);
   if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
-  saveBDItems(items); renderBDList();
+  bdDropTick(id); saveBDItems(items); renderBDList();
   if (it.done) showToast('🎉 Sab subtasks complete — task done!');
 }
 function bdDelSub(id, sid) {
@@ -640,7 +681,7 @@ function bdDelSub(id, sid) {
     it.done = it.subtasks.every(x => x.done);
     if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
   }
-  saveBDItems(items); renderBDList();
+  bdDropTick(id); saveBDItems(items); renderBDList();
 }
 
 // ---------- archive ----------
@@ -869,9 +910,12 @@ function renderBDList() {
   const today = bdLocalDate();
   bdLastRenderDay = today;
   if (bdF.autoToday) { bdF.from = today; bdF.to = today; }
+  else if (bdF.span === 'week') { bdF.from = today; bdF.to = bdAddDays(today, 6); }
+  localStorage.setItem('bd_filter', JSON.stringify(bdF));
 
   const items = getBDItems();
   if (bdAutoArchive(items)) saveBDItems(items);
+  bdSendSnapshot(items);
 
   renderBDCategorySelect();
   renderBDCategoryManager();

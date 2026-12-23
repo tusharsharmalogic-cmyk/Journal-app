@@ -7,7 +7,9 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
-class QuickAddTile : TileService() {
+open class QuickAddTile : TileService() {
+
+    protected open val screen: Class<*> = QuickAddActivity::class.java
 
     override fun onStartListening() {
         super.onStartListening()
@@ -25,7 +27,7 @@ class QuickAddTile : TileService() {
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
     private fun open() {
-        val i = Intent(this, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val i = Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(
                 PendingIntent.getActivity(this, 0, i,
@@ -35,4 +37,8 @@ class QuickAddTile : TileService() {
             startActivityAndCollapse(i)
         }
     }
+}
+
+class TaskListTile : QuickAddTile() {
+    override val screen: Class<*> = TaskListActivity::class.java
 }
