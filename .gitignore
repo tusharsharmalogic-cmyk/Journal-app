@@ -1,7 +1,9 @@
 build/
 .gradle/
 *.apk
-local.propertiesjournal.p12
+local.properties
+journal.p12
 *.p12
 *.jks
 *.keystore
+gh.py

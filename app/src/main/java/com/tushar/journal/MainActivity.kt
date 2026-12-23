@@ -68,6 +68,12 @@ class MainActivity : AppCompatActivity() {
 
     inner class Bridge {
         @JavascriptInterface
+        fun getQuickTasks(): String = QuickTasks.all(applicationContext)
+
+        @JavascriptInterface
+        fun removeQuickTasks(idsJson: String) = QuickTasks.remove(applicationContext, idsJson)
+
+        @JavascriptInterface
         fun syncReminders(json: String) = Reminders.sync(applicationContext, json)
 
         @JavascriptInterface
@@ -252,6 +258,11 @@ class MainActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.evaluateJavascript("window.syncQuickTasks&&syncQuickTasks()", null)
     }
 
     override fun onPause() {
