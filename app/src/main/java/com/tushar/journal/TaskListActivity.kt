@@ -1,6 +1,7 @@
 package com.tushar.journal
 
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
@@ -25,6 +26,33 @@ class TaskListActivity : AppCompatActivity() {
 
     private fun JSONArray?.strings(): List<String> =
         if (this == null) emptyList() else (0 until length()).map { getString(it) }
+
+    // Tile ke tick task par lagao (app ke bdApplyTicks jaisa)
+    private fun applyTicks(item: JSONObject, ticks: JSONObject) {
+        val id = item.getLong("id")
+        val arr = item.optJSONArray("subtasks") ?: JSONArray()
+        val subs = (0 until arr.length()).map { arr.getJSONObject(it) }
+        val events = mutableListOf<Pair<JSONObject, JSONObject?>>()
+        ticks.optJSONObject("$id")?.let { events.add(it to null) }
+        for (s in subs) ticks.optJSONObject("$id:${s.getLong("id")}")?.let { events.add(it to s) }
+        for ((tick, s) in events.sortedBy { it.first.getString("at") }) {
+            val done = tick.getBoolean("done")
+            if (s != null) {
+                s.put("done", done)
+                item.put("done", subs.all { it.optBoolean("done") })
+            } else {
+                item.put("done", done)
+                if (done || (subs.isNotEmpty() && subs.all { it.optBoolean("done") })) {
+                    subs.forEach { it.put("done", done) }
+                }
+            }
+        }
+    }
+
+    private fun strike(check: CheckBox, on: Boolean) {
+        check.paintFlags = if (on) check.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        else check.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,7 +99,8 @@ class TaskListActivity : AppCompatActivity() {
         var shown = 0
         for (item in items) {
             val id = item.getLong("id")
-            val done = ticks.optJSONObject(id.toString())?.optBoolean("done") ?: item.optBoolean("done")
+            applyTicks(item, ticks)
+            val done = item.optBoolean("done")
             val date = item.str("taskDate")
             val dead = item.str("deadline")
             val a = date.ifEmpty { dead }
@@ -88,6 +117,7 @@ class TaskListActivity : AppCompatActivity() {
                 if (!done && end < today) continue // app ise archive me daalti hai
                 if (from.isNotEmpty() && end < from) continue
                 if (to.isNotEmpty() && start > to) continue
+                if (!f.optBoolean("multi", true) && start != end && to.isNotEmpty() && end > to) continue
             }
 
             val dot = when (item.str("priority")) {
@@ -99,19 +129,58 @@ class TaskListActivity : AppCompatActivity() {
             val check = CheckBox(this).apply {
                 text = dot + item.str("text")
                 textSize = 17f
+                setTypeface(typeface, Typeface.BOLD)
                 isChecked = done
                 setPadding(paddingLeft, pad / 2, 0, pad / 2)
             }
-            fun strike(on: Boolean) {
-                check.paintFlags = if (on) check.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                else check.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
-            }
-            strike(done)
-            check.setOnCheckedChangeListener { _, on ->
-                if (TaskStore.tick(applicationContext, id, on)) strike(on)
-                else Toast.makeText(this, "Save fail hua", Toast.LENGTH_LONG).show()
-            }
+            strike(check, done)
             box.addView(check)
+
+            val arr = item.optJSONArray("subtasks") ?: JSONArray()
+            val subChecks = (0 until arr.length()).map { n ->
+                val s = arr.getJSONObject(n)
+                val c = CheckBox(this).apply {
+                    text = s.str("text")
+                    textSize = 14f
+                    alpha = 0.85f
+                    isChecked = s.optBoolean("done")
+                    setPadding(paddingLeft, pad / 4, 0, pad / 4)
+                }
+                strike(c, c.isChecked)
+                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
+                lp.marginStart = pad * 2
+                box.addView(c, lp)
+                s.getLong("id") to c
+            }
+
+            // Code se checkbox badalte waqt dobara tick save na ho
+            var busy = false
+            fun show(c: CheckBox, on: Boolean) {
+                busy = true
+                c.isChecked = on
+                strike(c, on)
+                busy = false
+            }
+            fun save(key: String, on: Boolean): Boolean {
+                val ok = TaskStore.tick(applicationContext, key, on)
+                if (!ok) Toast.makeText(this, "Save fail hua", Toast.LENGTH_LONG).show()
+                return ok
+            }
+            check.setOnCheckedChangeListener { _, on ->
+                if (!busy && save("$id", on)) {
+                    strike(check, on)
+                    if (on || subChecks.all { it.second.isChecked }) subChecks.forEach { show(it.second, on) }
+                }
+            }
+            for ((sid, c) in subChecks) {
+                c.setOnCheckedChangeListener { _, on ->
+                    if (!busy && save("$id:$sid", on)) {
+                        strike(c, on)
+                        show(check, subChecks.all { it.second.isChecked })
+                    }
+                }
+            }
             shown++
         }
 

@@ -61,3 +61,5 @@
 #page-braindump #bd-nodate-box{margin-top:0 !important;}
 #page-braindump #bd-archive-box{margin-top:0 !important;}
 #page-braindump #bd-nodate-box > .bd-box-body,#page-braindump #bd-archive-box > .bd-box-body{padding:0 0 4px !important;}
+#page-braindump .bd-card{touch-action:pan-y;}
+.bd-sub.dragging{position:fixed;z-index:1000;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,0.35);}

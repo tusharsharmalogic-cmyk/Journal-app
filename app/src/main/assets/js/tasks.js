@@ -204,17 +204,22 @@ function bdReadTicks() {
 function bdApplyTicks(items) {
   const ticks = bdReadTicks();
   items.forEach(i => {
-    const k = ticks[i.id]; if (!k) return;
     const subs = i.subtasks || [];
-    i.done = k.done;
-    if (k.done) {
-      i.doneAt = k.at;
-      subs.forEach(s => s.done = true);
-      if (i.archiveType === 'auto') { i.archived = false; delete i.archiveType; delete i.archivedAt; delete i.archiveDate; }
-    } else {
-      delete i.doneAt;
-      if (subs.length && subs.every(s => s.done)) subs.forEach(s => s.done = false);
-    }
+    const events = [];
+    if (ticks[i.id]) events.push({k: ticks[i.id], s: null});
+    subs.forEach(s => { const k = ticks[i.id + ':' + s.id]; if (k) events.push({k, s}); });
+    if (!events.length) return;
+    events.sort((x, y) => x.k.at.localeCompare(y.k.at));
+    events.forEach(({k, s}) => {
+      if (s) { s.done = k.done; i.done = subs.every(x => x.done); }
+      else {
+        i.done = k.done;
+        if (k.done) subs.forEach(x => x.done = true);
+        else if (subs.length && subs.every(x => x.done)) subs.forEach(x => x.done = false);
+      }
+      if (i.done) i.doneAt = k.at; else delete i.doneAt;
+    });
+    if (i.done && i.archiveType === 'auto') { i.archived = false; delete i.archiveType; delete i.archivedAt; delete i.archiveDate; }
   });
   return items;
 }
@@ -468,7 +473,7 @@ function bdDeletePriority(id) {
 }
 
 // ---------- filter state ----------
-let bdF = {from: '', to: '', cats: [], pris: [], status: [], noDate: false, autoToday: true};
+let bdF = {from: '', to: '', cats: [], pris: [], status: [], noDate: false, autoToday: true, multi: true};
 let bdEditId = null;
 let bdFocusSub = null;
 let bdLastRenderDay = '';
@@ -487,6 +492,8 @@ function bdMatchDate(i) {
   const sp = bdSpan(i); if (!sp) return false;
   if (bdF.from && sp[1] < bdF.from) return false;
   if (bdF.to && sp[0] > bdF.to) return false;
+  // Multi-day off: kai din wala task sirf tab, jab uska aakhri din (deadline) range me ho
+  if (bdF.multi === false && sp[0] !== sp[1] && bdF.to && sp[1] > bdF.to) return false;
   return true;
 }
 function bdMatchStatus(i) {
@@ -505,6 +512,7 @@ function bdToggleF(kind, val) {
   if (idx >= 0) arr.splice(idx, 1); else arr.push(val);
   renderBDList();
 }
+function bdToggleMulti() { bdF.multi = bdF.multi === false; renderBDList(); }
 function bdToggleNoDate() { bdF.noDate = !bdF.noDate; renderBDList(); }
 function bdFilterDateChange() {
   bdF.from = document.getElementById('bd-f-from').value;
@@ -525,7 +533,7 @@ function bdQuickDate(k) {
 }
 function bdClearFilters() {
   bdF.cats = []; bdF.pris = []; bdF.status = []; bdF.noDate = false;
-  bdF.from = ''; bdF.to = ''; bdF.autoToday = false; bdF.span = '';
+  bdF.from = ''; bdF.to = ''; bdF.autoToday = false; bdF.span = ''; bdF.multi = true;
   renderBDList();
   showToast('🧹 Filters clear — saare dated tasks dikh rahe hain');
 }
@@ -552,6 +560,8 @@ function renderBDFilterUI() {
   if (ps) ps.innerHTML = getBDPriorities().map(p =>
     `<span class="bd-chip ${bdF.pris.includes(p.id) ? 'on' : ''}" style="${bdF.pris.includes(p.id) ? '' : 'color:' + p.color + ';'}" onclick="bdToggleF('pris','${p.id}')">${bdEsc(p.label)}${p.builtin ? '' : `<span class="x" onclick="event.stopPropagation();bdDeletePriority('${p.id}')">✕</span>`}</span>`
   ).join('');
+  const md = document.getElementById('bd-f-multi');
+  if (md) md.innerHTML = chip(bdF.multi !== false, '🔁 Multi-day tasks: ' + (bdF.multi !== false ? 'ON' : 'OFF'), 'bdToggleMulti()');
   const nd = document.getElementById('bd-f-nodate');
   if (nd) nd.innerHTML = chip(bdF.noDate, '📌 No date', 'bdToggleNoDate()');
 
@@ -757,10 +767,11 @@ function bdScrollBy(dy) {
   }
   window.scrollBy(0, dy);
 }
-function bdStartDrag(e, id) {
+function bdStartDrag(e, id, sid) {
   e.preventDefault();
   const handle = e.currentTarget;
-  const card = handle.closest('.bd-card'); if (!card) return;
+  const cls = sid ? 'bd-sub' : 'bd-card';
+  const card = handle.closest('.' + cls); if (!card) return;
   const container = card.parentElement;
   const r = card.getBoundingClientRect();
   const ph = document.createElement('div');
@@ -768,7 +779,7 @@ function bdStartDrag(e, id) {
   container.insertBefore(ph, card);
   card.classList.add('dragging');
   card.style.width = r.width + 'px'; card.style.left = r.left + 'px'; card.style.top = r.top + 'px';
-  bdDrag = {id, card, ph, container, handle, offY: e.clientY - r.top, y: e.clientY, raf: 0};
+  bdDrag = {id, sid, cls, card, ph, container, handle, offY: e.clientY - r.top, y: e.clientY, raf: 0};
   try { handle.setPointerCapture(e.pointerId); } catch(_) {}
   handle.addEventListener('pointermove', bdDragMove);
   handle.addEventListener('pointerup', bdDragEnd);
@@ -778,7 +789,7 @@ function bdStartDrag(e, id) {
 function bdDragPlace() {
   const d = bdDrag; if (!d) return;
   d.card.style.top = (d.y - d.offY) + 'px';
-  const sibs = [...d.container.children].filter(c => c.classList.contains('bd-card') && c !== d.card);
+  const sibs = [...d.container.children].filter(c => c.classList.contains(d.cls) && c !== d.card);
   let target = null;
   for (const s of sibs) {
     const r = s.getBoundingClientRect();
@@ -805,12 +816,66 @@ function bdDragEnd() {
   d.handle.removeEventListener('pointercancel', bdDragEnd);
   const ids = [];
   [...d.container.children].forEach(c => {
-    if (c === d.ph) ids.push(d.id);
-    else if (c !== d.card && c.classList.contains('bd-card')) ids.push(Number(c.dataset.id));
+    if (c === d.ph) ids.push(d.sid || d.id);
+    else if (c !== d.card && c.classList.contains(d.cls)) ids.push(Number(c.dataset.id));
   });
-  bdApplyOrder(ids);
+  if (d.sid) bdApplySubOrder(d.id, ids); else bdApplyOrder(ids);
   renderBDList();
 }
+
+function bdApplySubOrder(id, ids) {
+  const items = getBDItems();
+  const it = items.find(i => i.id === id); if (!it) return;
+  const at = sid => { const k = ids.indexOf(sid); return k < 0 ? ids.length : k; };
+  it.subtasks.sort((a, b) => at(a.id) - at(b.id));
+  saveBDItems(items);
+}
+
+// ---------- swipe right: upar wale task ka subtask banao ----------
+function bdMakeSubtask(childId, parentId) {
+  const items = getBDItems();
+  const child = items.find(i => i.id === childId), parent = items.find(i => i.id === parentId);
+  if (!child || !parent) return;
+  if (child.categoryId !== parent.categoryId) { showToast('⚠️ Dono task ek hi category ke hone chahiye'); return; }
+  if (!confirm(`"${child.text}" ko "${parent.text}" ka subtask banayein? Subtask ki apni date aur priority nahi hoti.`)) return;
+  // Subtask ek hi level ke hote hain, isliye child ke subtasks uske theek baad aate hain
+  const moved = [{id: child.id, text: child.text, done: !!child.done}].concat(child.subtasks || []);
+  parent.subtasks = (parent.subtasks || []).concat(moved);
+  parent.open = true;
+  parent.done = !!parent.done && moved.every(s => s.done);
+  if (!parent.done) delete parent.doneAt;
+  bdDropTick(childId); bdDropTick(parentId);
+  try { window.Android.removeQuickTasks(JSON.stringify([childId])); } catch (e) {}
+  saveBDItems(items.filter(i => i.id !== childId));
+  renderBDList();
+  showToast('↳ Subtask ban gaya');
+}
+(function () {
+  let sw = null;
+  const reset = () => { if (sw) { sw.card.style.transform = ''; sw = null; } };
+  document.addEventListener('pointerdown', e => {
+    reset();
+    const card = e.target.closest('#bd-list .bd-card, #bd-nodate-list .bd-card');
+    if (!card || e.target.closest('input,button,textarea,.bd-handle,.bd-sub')) return;
+    sw = {card, x: e.clientX, y: e.clientY, dx: 0};
+  });
+  document.addEventListener('pointermove', e => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    sw.dx = dx > 0 && dx > Math.abs(dy) * 2 ? dx : 0;
+    sw.card.style.transform = sw.dx > 10 ? `translateX(${Math.min(sw.dx, 120)}px)` : '';
+  });
+  document.addEventListener('pointerup', () => {
+    if (!sw) return;
+    const {card, dx} = sw;
+    reset();
+    if (dx < 90) return;
+    const above = card.previousElementSibling;
+    if (!above || !above.classList.contains('bd-card')) { showToast('⚠️ Upar koi task nahi hai'); return; }
+    bdMakeSubtask(Number(card.dataset.id), Number(above.dataset.id));
+  });
+  document.addEventListener('pointercancel', reset);
+})();
 
 // ---------- rendering ----------
 function bdCardHTML(item, today, inArchive) {
@@ -863,10 +928,11 @@ function bdCardHTML(item, today, inArchive) {
   const subsHTML = (subs.length || item.open) && item.open ? `
     <div style="margin:8px 0 0 28px;">
       ${subs.map(s => `
-        <div class="bd-sub ${s.done ? 'done' : ''}">
+        <div class="bd-sub ${s.done ? 'done' : ''}" data-id="${s.id}">
           <input type="checkbox" ${s.done ? 'checked' : ''} onchange="bdToggleSub(${item.id},${s.id})">
           <span style="flex:1;word-break:break-word;">${bdEsc(s.text)}</span>
           <button class="bd-iconbtn" style="padding:0 6px;" onclick="bdDelSub(${item.id},${s.id})" title="Remove">×</button>
+          <div class="bd-handle" onpointerdown="bdStartDrag(event,${item.id},${s.id})" title="Drag to rearrange">☰</div>
         </div>`).join('')}
       <div style="display:flex;gap:6px;margin-top:6px;">
         <input type="text" id="bd-sub-in-${item.id}" placeholder="+ Subtask likho" style="flex:1;font-size:0.82rem;padding:6px 10px;"

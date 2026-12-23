@@ -21,11 +21,11 @@ object TaskStore {
     fun ticks(c: Context): String = prefs(c).getString("ticks", "{}") ?: "{}"
 
     @Synchronized
-    fun tick(c: Context, id: Long, done: Boolean): Boolean {
+    fun tick(c: Context, key: String, done: Boolean): Boolean {
         val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
         iso.timeZone = TimeZone.getTimeZone("UTC")
         val all = JSONObject(ticks(c))
-        all.put(id.toString(), JSONObject().put("done", done).put("at", iso.format(Date())))
+        all.put(key, JSONObject().put("done", done).put("at", iso.format(Date())))
         return prefs(c).edit().putString("ticks", all.toString()).commit()
     }
 
@@ -43,7 +43,9 @@ object TaskStore {
     @Synchronized
     fun dropTick(c: Context, id: String) {
         val all = JSONObject(ticks(c))
-        all.remove(id)
+        for (key in all.keys().asSequence().toList()) {
+            if (key == id || key.startsWith("$id:")) all.remove(key)
+        }
         prefs(c).edit().putString("ticks", all.toString()).commit()
     }
 }
