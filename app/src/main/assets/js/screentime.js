@@ -130,6 +130,73 @@ function stRender() {
   document.getElementById('st-file').textContent = cur ? '💾 ' + (ST.dir ? ST.dir + '/' : '') + cur.file : '';
 }
 
+// ---------- Question type: screen time (per app, chune hue time window ka) ----------
+const ST_Q_DAYS = [['today', 'Aaj'], ['yesterday', 'Kal']];
+function stHourLabel(h) { return (h % 12 || 12) + (h % 24 < 12 ? ' AM' : ' PM'); }
+function stQSpec(s) {
+  const num = (v, d) => (v === '' || v == null || isNaN(Number(v))) ? d : Math.round(Number(v));
+  const from = Math.min(23, Math.max(0, num(s && s.stFrom, 0)));
+  const to = Math.min(24, Math.max(from + 1, num(s && s.stTo, 24)));
+  return { stDay: s && s.stDay === 'yesterday' ? 'yesterday' : 'today', stFrom: from, stTo: to };
+}
+function stQLabel(s) {
+  const q = stQSpec(s);
+  return (q.stDay === 'today' ? 'Aaj' : 'Kal') + ', ' + stHourLabel(q.stFrom) + ' – ' + stHourLabel(q.stTo);
+}
+function stQData(s) {
+  const q = stQSpec(s), A = window.Android;
+  if (!A || !A.getUsageData) return { error: 'Sirf Android app me chalega' };
+  if (!A.usageAccessGranted()) return { error: 'Usage access allow karo', noAccess: true };
+  try {
+    const res = JSON.parse(A.getUsageData(q.stDay === 'today' ? 1 : 2));
+    if (!res.ok) return { error: res.error || 'Data nahi mila' };
+    const date = new Date();
+    if (q.stDay === 'yesterday') date.setDate(date.getDate() - 1);
+    const day = res.days[bdLocalDate(date)] || { apps: {} };
+    const apps = Object.values(day.apps || {})
+      .map(a => ({ name: a.n, sec: (a.h || []).slice(q.stFrom, q.stTo).reduce((x, y) => x + y, 0) }))
+      .filter(a => a.sec > 0).sort((a, b) => b.sec - a.sec);
+    return { date: date, apps: apps, total: apps.reduce((x, a) => x + a.sec, 0) };
+  } catch (e) { return { error: e.message || String(e) }; }
+}
+function stQText(s) {
+  const d = stQData(s);
+  if (d.error || !d.apps.length) return '';
+  const big = d.apps.filter(a => a.sec >= 60);
+  const rest = d.apps.filter(a => a.sec < 60).reduce((x, a) => x + a.sec, 0);
+  const list = big.map(a => a.name + ' ' + stFmt(a.sec));
+  if (rest) list.push('Others ' + stFmt(rest));
+  return 'Screen time [' + bdFmt(bdLocalDate(d.date)) + ', ' + stHourLabel(stQSpec(s).stFrom) + ' – ' +
+    stHourLabel(stQSpec(s).stTo) + '] total ' + stFmt(d.total) + '. Apps: ' + list.join('; ') + '.';
+}
+// Day / From / To ke dropdown; question builder aur likhne wale form dono me
+function stQControls(target, onChange) {
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;';
+  const hours = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, stHourLabel(a + i) + (a + i === 24 ? ' (raat)' : '')]);
+  const sels = {};
+  [['stDay', 'Din', ST_Q_DAYS], ['stFrom', 'From', hours(0, 23)], ['stTo', 'To', hours(1, 24)]].forEach(([key, label, opts]) => {
+    const box = document.createElement('label');
+    box.style.cssText = 'flex:1;min-width:90px;font-size:0.72rem;color:var(--text2);';
+    box.textContent = label;
+    const sel = document.createElement('select');
+    sel.style.cssText = 'width:100%;';
+    opts.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; sel.appendChild(o); });
+    sel.value = stQSpec(target)[key];
+    sel.addEventListener('change', () => {
+      target[key] = key === 'stDay' ? sel.value : Number(sel.value);
+      const q = stQSpec(target);
+      Object.assign(target, q);
+      Object.keys(sels).forEach(k => { sels[k].value = q[k]; });
+      onChange();
+    });
+    sels[key] = sel;
+    box.appendChild(sel);
+    row.appendChild(box);
+  });
+  return row;
+}
+
 // Settings se wapas aane par (permission dene ke baad) ya app resume par dobara sync
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && typeof _startupDone !== 'undefined' && _startupDone &&

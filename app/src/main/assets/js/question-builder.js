@@ -57,10 +57,12 @@ function cqToBuilder(q) {
     showMax: !!s.showMax,
     bdCat: s.bdCat || '',
     bdScope: s.bdScope || 'today',
+    stDay: s.stDay, stFrom: s.stFrom, stTo: s.stTo,
     bdFilter: s.bdFilter ? bdQFilter(s.bdFilter) : null,
     fields: (s.fields || []).map(function fb(fl) {
       return {
         bdCat: fl.bdCat || '', bdScope: fl.bdScope || 'today',
+        stDay: fl.stDay, stFrom: fl.stFrom, stTo: fl.stTo,
         bdFilter: fl.bdFilter ? bdQFilter(fl.bdFilter) : null,
         label: fl.label || '', type: fl.type || 'text', unit: fl.unit || '',
         min: fl.min == null ? '' : String(fl.min), max: fl.max == null ? '' : String(fl.max),
@@ -128,6 +130,7 @@ function cqCleanField(s, isSub) {
     o.fields = out;
     if (s.repeat) o.repeat = true;
   }
+  if (type === 'screentime') Object.assign(o, stQSpec(s));
   if (type === 'bdtasks' || type === 'bdprogress') {
     o.bdCat = String(s.bdCat || '');
     o.bdScope = BD_Q_SCOPES.some(c => c.v === s.bdScope) ? s.bdScope : 'today';
@@ -214,6 +217,7 @@ function _cqMetaCore(q) {
     const t = o.type || 'text';
     if (t === 'text') return _noteTxt;
     m = cqTypeLabel(t);
+    if (t === 'screentime') m += ': ' + stQLabel(o);
     if (t === 'bdtasks' || t === 'bdprogress') m += ': ' + bdSpecCatLabel(o) + ' · ' + bdSpecScopeLabel(o);
     if (t === 'slider' || t === 'number') {
       if (o.min !== undefined || o.max !== undefined) m += ' ' + (o.min !== undefined ? o.min : '') + '–' + (o.max !== undefined ? o.max : '');
@@ -238,6 +242,7 @@ const CQ_FORMAT_GUIDE = [
   '- "[Note: ...]" = a fixed note I wrote for you about that exact question or block. It is context for you, not my answer.',
   '- A number or slider value is just the number I entered. "(out of N)" appears only on rating scales, and then N is the scale maximum. A unit (km, reps, hrs) is written after the number.',
   '- "Brain dump [Category] 3/5 complete. Done: A; B; C. Pending: D; E." = filled automatically from my Brain Dump task list when I saved the entry (day review). "Brain dump [Category] 4 task(s): A; B (done); ..." = my planned tasks fetched from the Brain Dump ("(done)" = already completed).',
+  '- "Screen time [24 Dec, 12 AM – 12 PM] total 2h 5m. Apps: A 1h 2m; B 20m." = filled automatically from my phone usage for that date and time window.',
   '- Inside a Brain dump task, "[due 25 Dec]" = that task\'s deadline date (only present if the task has a deadline). "[date ...]" = the date the task is planned for, "[priority ...]" and "[category ...]" = its priority and category. Subtasks are listed with ✓ (done) or ✗ (pending). "{subtasks 2/4 50%}" = that task\'s own subtasks: how many of its subtasks are done out of total, and the percentage. Both are optional — a task without a deadline/subtasks simply has neither.',
   '- Questions or follow-ups that I did not answer, or that were hidden (weekday filter or condition not met), are not saved. A missing item means "not asked / not answered", not zero.',
   '',

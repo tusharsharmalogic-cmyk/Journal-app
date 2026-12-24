@@ -109,6 +109,39 @@ function buildQField(spec, opts) {
     return f;
   }
 
+  // ---------- SCREEN TIME (per app) ----------
+  if (type === 'screentime') {
+    root.style.cssText = 'background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;';
+    const cur = stQSpec(spec);
+    const body = document.createElement('div');
+    const paint = function () {
+      const d = stQData(cur);
+      body.innerHTML = '';
+      const line = function (left, right, bold) {
+        const r = document.createElement('div');
+        r.style.cssText = 'display:flex;justify-content:space-between;gap:10px;font-size:0.82rem;padding:3px 0;' + (bold ? 'font-weight:700;' : '');
+        const a = document.createElement('span'), b = document.createElement('span');
+        a.textContent = left; b.textContent = right;
+        r.appendChild(a); r.appendChild(b); body.appendChild(r);
+      };
+      if (d.error) {
+        line('📱 ' + d.error, '');
+        if (d.noAccess) body.appendChild(cqMkBtn('Allow', stGrant));
+        return;
+      }
+      line('📱 Total', stFmt(d.total), true);
+      d.apps.forEach(a => line(a.name, stFmt(a.sec)));
+    };
+    root.appendChild(stQControls(cur, paint));
+    root.appendChild(body);
+    root.appendChild(cqMkBtn('🔄 Refresh', paint));
+    f.get = function () { return ''; };
+    f.set = function () {};
+    f.text = function () { return stQText(cur); };
+    paint();
+    return f;
+  }
+
   // ---------- NUMBER ----------
   if (type === 'number') {
     const min = _qfNum(spec.min, null), max = _qfNum(spec.max, null);
