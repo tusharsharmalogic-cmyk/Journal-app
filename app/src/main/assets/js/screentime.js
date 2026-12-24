@@ -132,11 +132,15 @@ function stRender() {
 
 // ---------- Question type: screen time (per app, chune hue time window ka) ----------
 const ST_Q_DAYS = [['today', 'Aaj'], ['yesterday', 'Kal']];
-function stHourLabel(h) { return (h % 12 || 12) + (h % 24 < 12 ? ' AM' : ' PM'); }
+// h ghante me, aadha ghanta = .5
+function stHourLabel(h) {
+  const x = Math.floor(h);
+  return (x % 12 || 12) + (h % 1 ? ':30' : '') + (x % 24 < 12 ? ' AM' : ' PM');
+}
 function stQSpec(s) {
-  const num = (v, d) => (v === '' || v == null || isNaN(Number(v))) ? d : Math.round(Number(v));
-  const from = Math.min(23, Math.max(0, num(s && s.stFrom, 0)));
-  const to = Math.min(24, Math.max(from + 1, num(s && s.stTo, 24)));
+  const num = (v, d) => (v === '' || v == null || isNaN(Number(v))) ? d : Math.round(Number(v) * 2) / 2;
+  const from = Math.min(23.5, Math.max(0, num(s && s.stFrom, 0)));
+  const to = Math.min(24, Math.max(from + 0.5, num(s && s.stTo, 24)));
   return { stDay: s && s.stDay === 'yesterday' ? 'yesterday' : 'today', stFrom: from, stTo: to };
 }
 function stQLabel(s) {
@@ -145,16 +149,16 @@ function stQLabel(s) {
 }
 function stQData(s) {
   const q = stQSpec(s), A = window.Android;
-  if (!A || !A.getUsageData) return { error: 'Sirf Android app me chalega' };
+  if (!A || !A.getUsageWindow) return { error: 'Sirf Android app me chalega' };
   if (!A.usageAccessGranted()) return { error: 'Usage access allow karo', noAccess: true };
   try {
-    const res = JSON.parse(A.getUsageData(q.stDay === 'today' ? 1 : 2));
+    const res = JSON.parse(A.getUsageWindow(q.stDay === 'today' ? 1 : 2, q.stFrom * 60, q.stTo * 60));
     if (!res.ok) return { error: res.error || 'Data nahi mila' };
     const date = new Date();
     if (q.stDay === 'yesterday') date.setDate(date.getDate() - 1);
     const day = res.days[bdLocalDate(date)] || { apps: {} };
     const apps = Object.values(day.apps || {})
-      .map(a => ({ name: a.n, sec: (a.h || []).slice(q.stFrom, q.stTo).reduce((x, y) => x + y, 0) }))
+      .map(a => ({ name: a.n, sec: a.t }))
       .filter(a => a.sec > 0).sort((a, b) => b.sec - a.sec);
     return { date: date, apps: apps, total: apps.reduce((x, a) => x + a.sec, 0) };
   } catch (e) { return { error: e.message || String(e) }; }
@@ -169,13 +173,13 @@ function stQText(s) {
   return 'Screen time [' + bdFmt(bdLocalDate(d.date)) + ', ' + stHourLabel(stQSpec(s).stFrom) + ' – ' +
     stHourLabel(stQSpec(s).stTo) + '] total ' + stFmt(d.total) + '. Apps: ' + list.join('; ') + '.';
 }
-// Day / From / To ke dropdown; question builder aur likhne wale form dono me
+// Day / From / To ke dropdown (sirf question builder me)
 function stQControls(target, onChange) {
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;';
-  const hours = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, stHourLabel(a + i) + (a + i === 24 ? ' (raat)' : '')]);
+  const hours = (a, b) => Array.from({ length: (b - a) * 2 + 1 }, (_, i) => [a + i / 2, stHourLabel(a + i / 2) + (a + i / 2 === 24 ? ' (raat)' : '')]);
   const sels = {};
-  [['stDay', 'Din', ST_Q_DAYS], ['stFrom', 'From', hours(0, 23)], ['stTo', 'To', hours(1, 24)]].forEach(([key, label, opts]) => {
+  [['stDay', 'Din', ST_Q_DAYS], ['stFrom', 'From', hours(0, 23.5)], ['stTo', 'To', hours(0.5, 24)]].forEach(([key, label, opts]) => {
     const box = document.createElement('label');
     box.style.cssText = 'flex:1;min-width:90px;font-size:0.72rem;color:var(--text2);';
     box.textContent = label;

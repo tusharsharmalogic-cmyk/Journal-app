@@ -44,7 +44,8 @@ object ScreenTime {
 
     private class Open(var start: Long) { val classes = HashSet<String>() }
 
-    fun fetch(ctx: Context, days: Int): String {
+    // fromMin/toMin = har din ka time window (minute me); default poora din
+    fun fetch(ctx: Context, days: Int, fromMin: Int = 0, toMin: Int = 1440): String {
         if (!hasAccess(ctx)) {
             return JSONObject().put("ok", false).put("error", "no_access").toString()
         }
@@ -85,13 +86,20 @@ object ScreenTime {
             val e = minOf(e0, now)
             while (t < e) {
                 c.timeInMillis = t
+                c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0)
+                c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+                val midnight = c.timeInMillis
+                c.timeInMillis = t
                 val hour = c.get(Calendar.HOUR_OF_DAY)
                 val key = fmt.format(c.time)
                 c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
                 c.add(Calendar.HOUR_OF_DAY, 1)
                 val next = minOf(c.timeInMillis, e)
-                val arr = data[key]?.getOrPut(pkg) { LongArray(24) }
-                if (arr != null) arr[hour] += next - t
+                val used = minOf(next, midnight + toMin * 60000L) - maxOf(t, midnight + fromMin * 60000L)
+                if (used > 0) {
+                    val arr = data[key]?.getOrPut(pkg) { LongArray(24) }
+                    if (arr != null) arr[hour] += used
+                }
                 t = next
             }
         }

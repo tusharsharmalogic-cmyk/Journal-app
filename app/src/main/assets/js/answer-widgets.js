@@ -129,10 +129,9 @@ function buildQField(spec, opts) {
         if (d.noAccess) body.appendChild(cqMkBtn('Allow', stGrant));
         return;
       }
-      line('📱 Total', stFmt(d.total), true);
+      line('📱 ' + stQLabel(cur), stFmt(d.total), true);
       d.apps.forEach(a => line(a.name, stFmt(a.sec)));
     };
-    root.appendChild(stQControls(cur, paint));
     root.appendChild(body);
     root.appendChild(cqMkBtn('🔄 Refresh', paint));
     f.get = function () { return ''; };
