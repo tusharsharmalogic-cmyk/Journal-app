@@ -6,7 +6,7 @@ const FLASK_API = 'http://localhost:5001';
 // =====================================
 //  ON-DEMAND SERVER — fetch wrapper
 //  Flask ke har request se pehle check karta hai server chal raha hai ya nahi.
-//  Nahi chal raha to Android bridge se Termux ko start karwata hai aur ready hone tak wait karta hai.
+//  Nahi chal raha to Android bridge se app ka server start karwata hai aur ready hone tak wait karta hai.
 // =====================================
 const _origFetch = window.fetch.bind(window);
 let _srvLastOk = 0;
@@ -25,7 +25,7 @@ async function ensureServer() {
   if (_srvStarting) return _srvStarting;
   _srvStarting = (async () => {
     try { if (window.Android && window.Android.ensureServer) window.Android.ensureServer(); } catch (e) {}
-    for (let i = 0; i < 100; i++) {   // pehli baar pip install me time lag sakta hai (~50s)
+    for (let i = 0; i < 10; i++) {   
       await new Promise(r => setTimeout(r, 500));
       if (await _srvPing()) { _srvLastOk = Date.now(); return true; }
     }
@@ -40,7 +40,7 @@ window.fetch = async function (input, init) {
   const url = typeof input === 'string' ? input : ((input && input.url) || '');
   if (url.startsWith(FLASK_API) && !url.endsWith('/ping')) {
     const ok = await ensureServer();
-    if (!ok) throw new Error('Journal server start nahi hua. Termux me python install hai? allow-external-apps=true set hai? (log: ~/journal_server.log)');
+    if (!ok) throw new Error('App storage start nahi hua. App band karke dobara kholo.');
     const res = await _origFetch(input, init);
     _srvLastOk = Date.now();
     return res;
@@ -77,18 +77,13 @@ async function updateFlaskStatus() {
     const r = await fetch(`${FLASK_API}/check_rclone`);
     const d = await r.json();
     if (rcloneStatusEl) {
-      if (d.available) {
-        rcloneStatusEl.innerHTML = `✅ rclone available · Remotes: ${d.remotes.join(', ') || 'none'}`;
-        rcloneStatusEl.className = 'flask-status-badge ok';
-      } else {
-        rcloneStatusEl.innerHTML = '❌ rclone nahi mila — pkg install rclone';
-        rcloneStatusEl.className = 'flask-status-badge err';
-      }
+      rcloneStatusEl.innerHTML = '☁️ Drive upload: coming soon';
+      rcloneStatusEl.className = 'flask-status-badge';
     }
-    statusEl.innerHTML = '✅ Server connected';
+    statusEl.innerHTML = '✅ Storage ready';
     statusEl.className = 'flask-status-badge ok';
   } catch {
-    if (statusEl) { statusEl.innerHTML = '❌ Server nahi mila — python journal_server.py chalao'; statusEl.className = 'flask-status-badge err'; }
+    if (statusEl) { statusEl.innerHTML = '❌ Storage error'; statusEl.className = 'flask-status-badge err'; }
   }
 }
 

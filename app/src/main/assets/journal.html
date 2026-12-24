@@ -602,21 +602,20 @@
     </div>
 
     <div class="settings-section">
-      <h3>📁 Local Save + rclone Config</h3>
+      <h3>📁 Local Save</h3>
       <div style="margin-bottom:12px;">
-        <span id="flask-status" class="flask-status-badge">⏳ Server check ho raha hai...</span>
+        <span id="flask-status" class="flask-status-badge">⏳ Checking...</span>
         <span id="rclone-status" class="flask-status-badge" style="margin-left:8px;"></span>
       </div>
       <div class="form-group">
         <label class="form-label">📂 Save Path (Local)</label>
-        <input type="text" id="flask-journal-dir" placeholder="/storage/emulated/0/Journal">
+        <input type="text" id="flask-journal-dir" readonly placeholder="/storage/emulated/0/Journal">
       </div>
       <div class="form-group">
-        <label class="form-label">☁️ rclone Remote Path</label>
-        <input type="text" id="flask-rclone-remote" placeholder="gdrive:Journal">
+        <input type="text" id="flask-rclone-remote" style="display:none" placeholder="gdrive:Journal">
       </div>
       <div class="setting-row" style="margin-bottom:12px;">
-        <div class="setting-info"><h4>Auto rclone Sync</h4><p>Har entry save pe Drive par sync</p></div>
+        <div class="setting-info"><h4>Auto Drive Sync</h4><p>Har entry save pe Drive par sync</p></div>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
           <input type="checkbox" id="flask-rclone-toggle" style="width:auto;" onchange="state.settings.autoSync=this.checked;saveState();" checked>
           <span style="font-size:0.82rem;color:var(--text2);">Enable</span>
@@ -626,12 +625,6 @@
         <button class="btn btn-primary btn-sm" onclick="saveFlaskConfig()">💾 Config Save Karo</button>
         <button class="btn btn-outline btn-sm" onclick="manualRcloneSync()">☁️ Abhi Sync Karo</button>
         <button class="btn btn-outline btn-sm" onclick="updateFlaskStatus()">🔄 Status Check</button>
-      </div>
-      <div style="margin-top:12px;background:var(--surface2);border-radius:10px;padding:12px 14px;font-size:0.78rem;color:var(--text2);line-height:1.8;">
-        <b style="color:var(--accent);">rclone setup (ek baar):</b><br>
-        1. Termux: <code>pkg install rclone</code><br>
-        2. <code>rclone config</code> → n → name: gdrive → type: drive → follow steps<br>
-        3. Upar remote name daalo (e.g. gdrive:Journal) ✅
       </div>
     </div>
 

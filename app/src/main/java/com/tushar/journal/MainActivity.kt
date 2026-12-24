@@ -11,7 +11,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONObject
 import android.os.Bundle
-import android.util.Base64
+import android.os.Environment
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -20,6 +20,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -30,20 +31,17 @@ class MainActivity : AppCompatActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     companion object {
-        private const val TERMUX_PERM = "com.termux.permission.RUN_COMMAND"
         private const val FILE_REQ = 1001
         private const val PERM_REQ = 1002
         private const val NOTIF_REQ = 1003
         private const val NOTIF_PERM = "android.permission.POST_NOTIFICATIONS"
         private const val PAGE = "file:///android_asset/journal.html"
-        // Dono files APK ke assets me bundled hain -- Termux me kuch rakhna nahi padta.
-        private const val START_ASSET = "start_journal.sh"
-        private const val SERVER_ASSET = "j.py"
-        private const val TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash"
-        private const val TERMUX_HOME = "/data/data/com.termux/files/home"
+        private const val STORAGE_PERM = "android.permission.WRITE_EXTERNAL_STORAGE"
     }
 
     private var reminderTarget: String? = null
+    private var loaded = false
+    private var storageDialog: AlertDialog? = null
 
     private fun readReminder(i: Intent?) {
         val q = i?.getStringExtra(Reminders.EXTRA_Q) ?: return
@@ -58,7 +56,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readReminder(intent)
-        if (reminderTarget == null) return
+        if (reminderTarget == null || !loaded) return
         if (webView.url?.startsWith(PAGE) == true) {
             webView.evaluateJavascript("window.checkReminder&&checkReminder()", null)
         } else {
@@ -127,7 +125,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun ensureServer() {
-            startTermuxServer()
+            startServer()
         }
 
         @JavascriptInterface
@@ -160,11 +158,6 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // RUN_COMMAND runtime permission
-        if (ContextCompat.checkSelfPermission(this, TERMUX_PERM) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(TERMUX_PERM), PERM_REQ)
-        }
 
         webView = WebView(this)
         setContentView(webView)
@@ -208,55 +201,60 @@ class MainActivity : AppCompatActivity() {
         })
 
         if (savedInstanceState == null) readReminder(intent)
+        openPageIfAllowed()
+    }
+
+    // /sdcard/Journal me purani files bhi padhni/likhni hain, isliye poora storage access chahiye
+    private fun hasStorage(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else ContextCompat.checkSelfPermission(this, STORAGE_PERM) == PackageManager.PERMISSION_GRANTED
+
+    private fun askStorage() {
+        AlertDialog.Builder(this)
+            .setTitle("Storage permission")
+            .setMessage("Journal ka data /sdcard/Journal me save hota hai. Agli screen par access Allow karo.")
+            .setCancelable(false)
+            .setPositiveButton("Allow") { _, _ ->
+                if (Build.VERSION.SDK_INT >= 30) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                } else {
+                    ActivityCompat.requestPermissions(this, arrayOf(STORAGE_PERM), PERM_REQ)
+                }
+            }
+            .setNegativeButton("Close") { _, _ -> finish() }
+            .show()
+            .also { storageDialog = it }
+    }
+
+    // Permission ke bina page load nahi karte, warna khali data purane data par save ho sakta hai
+    private fun openPageIfAllowed() {
+        if (loaded) return
+        if (!hasStorage()) {
+            if (storageDialog?.isShowing != true) askStorage()
+            return
+        }
+        storageDialog?.dismiss()
+        startServer()
+        loaded = true
         webView.loadUrl(PAGE)
     }
 
-    private fun readAsset(name: String): ByteArray? = try {
-        assets.open(name).use { it.readBytes() }
-    } catch (_: Exception) { null }
-
-    private fun startTermuxServer() {
-        val script = readAsset(START_ASSET)?.toString(Charsets.UTF_8)
-        val server = readAsset(SERVER_ASSET)
-        if (script == null || server == null) {
+    private fun startServer() {
+        if (hasStorage() && !LocalServer.start()) {
             runOnUiThread {
-                Toast.makeText(this, "App ke assets me server files nahi mili", Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-        val serverB64 = Base64.encodeToString(server, Base64.NO_WRAP)
-        try {
-            val intent = Intent("com.termux.RUN_COMMAND").apply {
-                setClassName("com.termux", "com.termux.app.RunCommandService")
-                putExtra("com.termux.RUN_COMMAND_PATH", TERMUX_BASH)
-                // bash -c "<script>" start_journal <j.py base64>
-                // -> script j.py khud bana deti hai (delete kar do to bhi), phir server chalati hai
-                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", script, "start_journal", serverB64))
-                putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME)
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            }
-            if (startService(intent) == null) {
-                runOnUiThread {
-                    Toast.makeText(this, "Termux nahi mila — pehle Termux install karo", Toast.LENGTH_LONG).show()
-                }
-            }
-        } catch (e: SecurityException) {
-            runOnUiThread {
-                Toast.makeText(
-                    this,
-                    "Permission nahi mili: Termux me allow-external-apps=true karo (termux.properties), Termux restart karo, aur app ko 'Run commands in Termux' permission do",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        } catch (e: Exception) {
-            runOnUiThread {
-                Toast.makeText(this, "Termux start fail: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Port 5001 busy hai — purana Termux server band karo", Toast.LENGTH_LONG).show()
             }
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PERM_REQ) openPageIfAllowed()
         if (requestCode == NOTIF_REQ) {
             webView.evaluateJavascript("window.renderNotifSettings&&renderNotifSettings()", null)
         }
@@ -277,6 +275,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        openPageIfAllowed()
         webView.evaluateJavascript("window.syncQuickTasks&&syncQuickTasks()", null)
     }
 

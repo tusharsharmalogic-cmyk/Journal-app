@@ -167,7 +167,7 @@ async function loadFlaskDataOnStartup() {
   let tries = 0;
   while (!(await loadStateFromFlask())) {
     tries++;
-    _setLoadBanner('⚠️ Server connect nahi ho raha (Termux check karo) — retry ' + tries + '…');
+    _setLoadBanner('⚠️ Data load nahi ho raha — retry ' + tries + '…');
     await _sleep(4000);
   }
   _setLoadBanner('');

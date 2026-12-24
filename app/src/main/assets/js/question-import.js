@@ -152,7 +152,7 @@ async function cqExportCategoryJSON() {
   } catch (e) {
     // Backend se save nahi hua -> JSON clipboard me de do, jhooti success mat dikhao
     cqCopyToClipboard(text, '⚠️ File save nahi hui (' + (e.message || e) + '). JSON clipboard me copy ho gaya, kahin paste karke save karo');
-    cqImportSetStatus('⚠️ File save nahi hui: ' + (e.message || e) + '\nJSON clipboard me copy kar diya. j.py me /export_questions route add karo.', false);
+    cqImportSetStatus('⚠️ File save nahi hui: ' + (e.message || e) + '\nJSON clipboard me copy kar diya.', false);
   }
   if (btn) btn.disabled = false;
 }
