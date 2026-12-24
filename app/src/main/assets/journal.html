@@ -38,7 +38,6 @@
 <nav id="sidebar">
   <div class="sidebar-logo">
     <h1>Journal</h1>
-    <p>Personal Diary</p>
   </div>
   <div class="sidebar-nav">
     <button class="nav-item active" onclick="showPage('new-entry')">
@@ -146,7 +145,7 @@
     <!-- No questions fallback -->
     <div id="cq-empty" style="display:none;text-align:center;padding:32px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:18px;">
       <div style="font-size:2rem;margin-bottom:8px;">💬</div>
-      <p style="font-size:0.88rem;color:var(--text2);">Koi custom question set nahi hai.</p>
+      <p style="font-size:0.88rem;color:var(--text2);">No questions yet</p>
       <button class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="showPage('settings')">⚙ Settings mein add karein</button>
     </div>
 
@@ -353,6 +352,12 @@
           <span class="bd-chip" onclick="bdQuickDate('week')">🗓 Next 7 days</span>
           <span class="bd-chip" onclick="bdQuickDate('all')">♾ All dates</span>
         </div>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center;font-size:0.85rem;">
+          <span>🔢 Next</span>
+          <input type="number" id="bd-f-days" min="1" step="1" inputmode="numeric" placeholder="3" onchange="bdDaysChange()" style="width:80px;font-size:0.85rem;padding:7px 10px;">
+          <span>days (aaj samet)</span>
+          <button class="btn btn-primary btn-sm" onclick="bdDaysChange()">Apply</button>
+        </div>
         <div class="bd-chips" id="bd-f-multi" style="margin-top:8px;"></div>
 
         <div class="bd-flabel">Status</div>
@@ -406,7 +411,6 @@
     <!-- Google Drive Upload Section -->
     <div class="backup-section" style="border:2px solid var(--accent);background:var(--accent-light);">
       <h3 style="color:var(--accent2);">☁️ Google Drive Upload</h3>
-      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:14px;">Flask server + rclone se seedha Google Drive par upload karo</p>
       <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;">
         <span id="flask-status" class="flask-status-badge">⏳ Checking...</span>
         <span id="rclone-status" class="flask-status-badge" style="margin-left:0px;"></span>
@@ -425,13 +429,11 @@
         <div id="upload-current-entry" style="font-size:0.75rem;color:var(--text2);margin-top:6px;font-style:italic;"></div>
       </div>
       <div id="upload-result-summary" style="display:none;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--border);margin-bottom:12px;font-size:0.82rem;"></div>
-      <p style="font-size:0.75rem;color:var(--text2);">💡 Har nai entry automatically local save + Drive sync hoti hai</p>
     </div>
 
     <!-- Eras Backup -->
     <div class="backup-section">
       <h3>🗓️ Eras Backup</h3>
-      <p style="font-size:0.85rem;color:var(--text2);margin-bottom:14px;">Export or import your Era definitions</p>
       <div class="backup-options">
         <button class="btn btn-primary" onclick="exportErasBackup()">⬇ Export Eras (JSON)</button>
         <label class="btn btn-outline" style="cursor:pointer;">⬆ Import Eras <input type="file" accept=".json" style="display:none" onchange="importErasBackup(event)"></label>
@@ -441,7 +443,6 @@
     <!-- Settings Backup -->
     <div class="backup-section">
       <h3>⚙️ Settings Backup</h3>
-      <p style="font-size:0.85rem;color:var(--text2);margin-bottom:14px;">Backup all settings — moods, categories, custom questions, appearance</p>
       <div class="backup-options">
         <button class="btn btn-primary" onclick="exportSettingsBackup()">⬇ Export Settings (JSON)</button>
         <label class="btn btn-outline" style="cursor:pointer;">⬆ Import Settings <input type="file" accept=".json" style="display:none" onchange="importSettingsBackup(event)"></label>
@@ -451,7 +452,6 @@
     <!-- Thought Capture Backup -->
     <div class="backup-section">
       <h3>🧠 Thought Capture Backup</h3>
-      <p style="font-size:0.85rem;color:var(--text2);margin-bottom:14px;">Backup all captured thoughts and custom categories</p>
       <div class="backup-options">
         <button class="btn btn-primary" onclick="exportCaptureBackup()">⬇ Export Capture (JSON)</button>
         <label class="btn btn-outline" style="cursor:pointer;">⬆ Import Capture <input type="file" accept=".json" style="display:none" onchange="importCaptureBackup(event)"></label>
@@ -464,7 +464,6 @@
       <div class="backup-options">
         <label class="btn btn-outline" style="cursor:pointer;">📂 Import JSON (Multiple) <input type="file" accept=".json" style="display:none" multiple onchange="importFile(event,'json')"></label>
       </div>
-      <p style="font-size:0.78rem;color:var(--text2);margin-top:8px;">💡 Ctrl+Click or Shift+Click to select multiple files at once!</p>
     </div>
 
     <!-- Select Entries -->
@@ -485,14 +484,12 @@
 
     <div class="settings-section">
       <h3>🔔 Notifications</h3>
-      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">Har main question ke liye time aur din set karo. Notification dabane par wahi question khulega.</p>
       <div id="notif-perm"></div>
       <div id="notif-list"></div>
     </div>
 
     <div class="settings-section">
       <h3>🔐 App Lock</h3>
-      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">ON karne par app kholte hi PIN maangega. Backup PIN se Forgot PIN karke naya main PIN set kar sakte ho. PIN sirf is phone mein save hota hai (hash ke roop mein).</p>
       <div class="setting-row">
         <div class="setting-info"><h4>App Lock</h4><p id="lock-status-text">OFF</p></div>
         <button class="btn btn-outline btn-sm" id="lock-toggle-btn" onclick="lockToggle()">Turn ON</button>
@@ -519,7 +516,6 @@
       <div class="setting-row" style="flex-direction:column;align-items:flex-start;gap:10px;">
         <div class="setting-info">
           <h4>📝 Answer Box Size</h4>
-          <p>Write section mein custom question ke answer box ki height adjust karein</p>
         </div>
         <div style="display:flex;align-items:center;gap:14px;width:100%;">
           <span style="font-size:0.78rem;color:var(--text2);white-space:nowrap;">Chhota</span>
@@ -533,7 +529,6 @@
       <div class="setting-row">
         <div class="setting-info">
           <h4>📋 Question Mode</h4>
-          <p>Write section mein questions ek saath dikhein ya ek ek karke (Prev/Next)</p>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
           <span id="qmode-label" style="font-size:0.78rem;font-weight:600;color:var(--accent);"></span>
@@ -547,29 +542,23 @@
 
     <div class="settings-section">
       <h3>💬 Custom Questions (Per Category)</h3>
-      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:12px;">Har category ke liye alag questions set karein — write entry mein category choose karte hi woh questions dikhengi</p>
       <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-outline btn-sm" onclick="cqCopyFormat()">📋 Copy format</button>
-          <span style="font-size:0.76rem;color:var(--text2);flex:1;min-width:160px;">Entries ka answer format. AI ko analysis se pehle paste kar do.</span>
         </div>
         <details style="margin-top:8px;">
-          <summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Kya copy hoga (dekho)</summary>
+          <summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Preview</summary>
           <pre id="cq-format-preview" style="white-space:pre-wrap;word-break:break-word;font-size:0.74rem;line-height:1.5;color:var(--text2);margin:8px 0 0;font-family:var(--font-mono);"></pre>
         </details>
       </div>
       <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
-        <div style="font-size:0.84rem;font-weight:700;margin-bottom:6px;">🤖 AI se questions banwao</div>
+        <div style="font-size:0.84rem;font-weight:700;margin-bottom:6px;">🤖 AI Questions</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-outline btn-sm" onclick="cqCopyAIPrompt()">📋 Copy question-maker prompt</button>
           <button class="btn btn-outline btn-sm" id="cq-edit-copy-btn" onclick="cqCopyEditPrompt()">✏️ Copy current questions (AI edit)</button>
         </div>
-        <div style="font-size:0.76rem;color:var(--text2);margin-top:6px;line-height:1.5;">
-          <b>Naye banane ke liye:</b> pehla button, prompt AI ko do, apni request likho, phir AI ka JSON niche paste karke Add dabao.<br>
-          <b>Purane edit karne ke liye:</b> dusra button (selected category ke saare questions + prompt copy hote hain), AI ko do aur batao kya badalna hai, phir AI ka poora JSON niche paste karke Replace dabao.
-        </div>
         <details style="margin-top:8px;">
-          <summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Kya copy hoga (dekho)</summary>
+          <summary style="font-size:0.78rem;color:var(--accent);cursor:pointer;">Preview</summary>
           <pre id="cq-ai-prompt-preview" style="white-space:pre-wrap;word-break:break-word;font-size:0.74rem;line-height:1.5;color:var(--text2);margin:8px 0 0;font-family:var(--font-mono);"></pre>
         </details>
         <textarea id="cq-import-text" rows="5" placeholder="AI ka JSON yahan paste karo…" style="width:100%;box-sizing:border-box;margin-top:10px;font-family:var(--font-mono);font-size:0.78rem;"></textarea>
@@ -587,7 +576,6 @@
       <div id="settings-cq-panel"></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
       <h4 style="font-size:0.82rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:8px;">📝 Global Questions (no category)</h4>
-      <p style="font-size:0.78rem;color:var(--text2);margin-bottom:10px;">Yeh tab dikhenge jab koi category select na ho</p>
       <div class="cq-list" id="settings-cq-list"></div>
       <div class="add-inline-wrap" style="margin-top:10px;align-items:flex-end;">
         <textarea id="new-cq-input" placeholder="Type a global question… (Enter = naya line)" rows="2" style="min-height:unset;resize:vertical;line-height:1.5;"></textarea>
@@ -615,7 +603,6 @@
 
     <div class="settings-section">
       <h3>📁 Local Save + rclone Config</h3>
-      <p style="font-size:0.82rem;color:var(--text2);margin-bottom:14px;">Har nai entry automatically local save hogi aur rclone se Google Drive par sync hogi</p>
       <div style="margin-bottom:12px;">
         <span id="flask-status" class="flask-status-badge">⏳ Server check ho raha hai...</span>
         <span id="rclone-status" class="flask-status-badge" style="margin-left:8px;"></span>
@@ -623,12 +610,10 @@
       <div class="form-group">
         <label class="form-label">📂 Save Path (Local)</label>
         <input type="text" id="flask-journal-dir" placeholder="/storage/emulated/0/Journal">
-        <p style="font-size:0.73rem;color:var(--text2);margin-top:4px;">Entries yahan save hongi</p>
       </div>
       <div class="form-group">
         <label class="form-label">☁️ rclone Remote Path</label>
         <input type="text" id="flask-rclone-remote" placeholder="gdrive:Journal">
-        <p style="font-size:0.73rem;color:var(--text2);margin-top:4px;">Format: remote_name:folder (e.g. gdrive:MyJournal)</p>
       </div>
       <div class="setting-row" style="margin-bottom:12px;">
         <div class="setting-info"><h4>Auto rclone Sync</h4><p>Har entry save pe Drive par sync</p></div>
@@ -663,7 +648,6 @@
   <div class="page" id="page-screentime">
     <div class="section-header">
       <h2>📱 Screen Time</h2>
-      <p style="font-size:0.85rem;color:var(--text2);margin-top:4px;">Android se har app ka din-wise, ghante-wise screen usage. App khulte hi pichle 7 din ka data JSON me save hota hai.</p>
     </div>
 
     <div class="st-card" id="st-perm" style="display:none;">
@@ -701,7 +685,6 @@
   <div class="page" id="page-other">
     <div class="section-header">
       <h2>🗂️ Other Apps</h2>
-      <p style="font-size:0.85rem;color:var(--text2);margin-top:4px;">Custom HTML tools — app icons ki tarah save karo aur ek tap mein kholo.</p>
     </div>
 
     <!-- Upload new HTML file -->
@@ -727,7 +710,7 @@
       </div>
       <!-- Icon picker -->
       <div id="other-icon-picker" style="display:none;margin:10px 0;padding:12px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);">
-        <div style="font-size:0.75rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:8px;">Icon choose karo</div>
+        <div style="font-size:0.75rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:8px;">Choose icon</div>
         <div id="other-icon-grid" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div id="other-file-info" style="font-size:0.78rem;color:var(--text2);min-height:18px;"></div>

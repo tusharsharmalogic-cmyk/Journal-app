@@ -18,3 +18,20 @@
       .st-app-top span{color:var(--text2);flex:0 0 auto;font-size:.82rem;}
       .st-track{height:5px;background:var(--surface2);border-radius:3px;margin-top:6px;overflow:hidden;}
       .st-fill{height:100%;background:var(--accent);border-radius:3px;}
+
+/* ===== Compact full-width UI (Thought Capture jaisa) ===== */
+.page{padding:0 8px 12px;max-width:100%;}
+#page-braindump{padding:0 0 12px;}
+.qb-hint,.setting-info p:not(#lock-status-text){display:none;}
+.page .section-header{flex-direction:row;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:10px 4px;}
+.page h2{font-size:1.15rem !important;}
+.page h3{font-size:0.85rem;}
+.page h4{font-size:0.8rem;}
+.page .settings-section,.page .backup-section,.page .st-card,.page .entry-card{margin:0 -8px;border-width:0 0 1px;border-style:solid;border-color:var(--surface2);border-radius:0;box-shadow:none;padding:11px 12px;}
+.page .entry-card:hover{transform:none;box-shadow:none;}
+.page .settings-section h3,.page .backup-section h3{margin-bottom:10px;}
+.page .settings-section.ss-collapsed h3.ss-head{margin-bottom:0;}
+.page .entry-card-title{font-size:0.95rem;}
+.page .entry-card-meta,.page .entry-card-preview,.page .form-label{font-size:0.72rem;}
+.page .btn{font-size:0.78rem;padding:7px 11px;}
+.page input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),.page select,.page textarea{font-size:0.85rem;}

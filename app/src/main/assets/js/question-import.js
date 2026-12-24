@@ -297,6 +297,7 @@ function cqImpNorm(s, kind, parent) {
   if (type === 'bdtasks' || type === 'bdprogress') {
     out.bdCat = bdResolveCatId(s.bdCat !== undefined ? s.bdCat : (s.bdCategory !== undefined ? s.bdCategory : (s.braindumpCategory !== undefined ? s.braindumpCategory : s.category)));
     out.bdScope = bdNormScope(s.bdScope !== undefined ? s.bdScope : s.scope);
+    if (s.bdFilter) out.bdFilter = bdQFilter(s.bdFilter);
   }
   if (s.repeat || s.repeatable) out.repeat = true;
   if (days) out.days = days;
@@ -595,8 +596,25 @@ function cqCfgEl(spec) {
       return d;
     };
     if (!spec.bdScope) spec.bdScope = 'today';
-    wrap.appendChild(mkSel('Brain Dump category', 'bdCat', [['', 'Saari categories']].concat(getBDCategories().map(c => [c.id, c.label]))));
-    wrap.appendChild(mkSel('Kaun se tasks', 'bdScope', BD_Q_SCOPES.map(c => [c.v, c.label])));
+    const catBox = mkSel('Brain Dump category', 'bdCat', [['', 'Saari categories']].concat(getBDCategories().map(c => [c.id, c.label])));
+    const scopeBox = mkSel('Kaun se tasks', 'bdScope', BD_Q_SCOPES.map(c => [c.v, c.label]));
+    const fBtn = document.createElement('button');
+    fBtn.type = 'button';
+    fBtn.className = 'btn btn-outline btn-sm';
+    fBtn.style.marginTop = '8px';
+    const sync = () => {
+      const custom = spec.bdScope === 'custom';
+      catBox.style.display = custom ? 'none' : '';
+      fBtn.style.display = custom ? '' : 'none';
+      if (custom) fBtn.textContent = '🔍 ' + bdSpecCatLabel(spec) + ' · ' + bdSpecScopeLabel(spec);
+    };
+    const open = () => bdOpenQFilter(spec, () => { sync(); cqPreview(); });
+    fBtn.addEventListener('click', open);
+    scopeBox.querySelector('select').addEventListener('change', () => { sync(); if (spec.bdScope === 'custom') open(); });
+    wrap.appendChild(catBox);
+    wrap.appendChild(scopeBox);
+    wrap.appendChild(fBtn);
+    sync();
   } else if (t === 'yesno') {
     wrap.innerHTML = '<span class="qb-hint">Shows two buttons: Yes / No.</span>';
   } else if (t === 'group') {

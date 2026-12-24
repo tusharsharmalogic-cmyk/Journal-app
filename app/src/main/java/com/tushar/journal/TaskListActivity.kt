@@ -1,8 +1,13 @@
 package com.tushar.journal
 
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
@@ -52,6 +57,26 @@ class TaskListActivity : AppCompatActivity() {
     private fun strike(check: CheckBox, on: Boolean) {
         check.paintFlags = if (on) check.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
         else check.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+        // tag = (title, deadline): sirf main task par set hota hai
+        val (title, dead) = check.tag as? Pair<*, *> ?: return
+        check.text = withDaysLeft(title as String, dead as String, on)
+    }
+
+    // App jaisa badge: "Due Today" / "3d left" (done task par nahi)
+    private fun withDaysLeft(title: String, dead: String, done: Boolean): CharSequence {
+        if (done || dead.isEmpty()) return title
+        val today = day.format(Date())
+        if (dead < today) return title
+        val left = runCatching {
+            Math.round((day.parse(dead)!!.time - day.parse(today)!!.time) / 86400000.0)
+        }.getOrNull() ?: return title
+        val badge = if (left == 0L) "⚠️ Due Today" else "⏰ ${left}d left"
+        val out = SpannableString("$title  $badge")
+        val color = Color.parseColor(if (left == 0L) "#F39C12" else "#27AE60")
+        val from = title.length + 2
+        out.setSpan(ForegroundColorSpan(color), from, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        out.setSpan(RelativeSizeSpan(0.8f), from, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return out
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,13 +97,15 @@ class TaskListActivity : AppCompatActivity() {
         if (f.optBoolean("autoToday", raw == null)) {
             from = today
             to = today
-        } else if (f.str("span") == "week") {
+        } else if (f.str("span") == "week" || f.str("span") == "days") {
+            val n = if (f.str("span") == "week") 7 else f.optInt("days", 1)
             from = today
-            to = day.format(Calendar.getInstance().apply { add(Calendar.DATE, 6) }.time)
+            to = day.format(Calendar.getInstance().apply { add(Calendar.DATE, n - 1) }.time)
         }
         title = "Tasks · " + when {
             noDate -> "No date"
             from.isEmpty() && to.isEmpty() -> "All dates"
+            f.str("span") == "days" -> "Next ${f.optInt("days", 1)} days"
             from == today && to == today -> "Today"
             from == to -> from
             else -> "$from → $to"
@@ -128,6 +155,7 @@ class TaskListActivity : AppCompatActivity() {
             }
             val check = CheckBox(this).apply {
                 text = dot + item.str("text")
+                tag = Pair(dot + item.str("text"), dead)
                 textSize = 17f
                 setTypeface(typeface, Typeface.BOLD)
                 isChecked = done
