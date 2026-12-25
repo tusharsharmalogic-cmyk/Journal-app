@@ -612,13 +612,18 @@ function cqCfgEl(spec) {
       fBtn.style.display = custom ? '' : 'none';
       if (custom) fBtn.textContent = '🔍 ' + bdSpecCatLabel(spec) + ' · ' + bdSpecScopeLabel(spec);
     };
-    const open = () => bdOpenQFilter(spec, () => { sync(); cqPreview(); });
+    let winBox = null;
+    const open = () => bdOpenQFilter(spec, () => { sync(); if (winBox) winBox.repaint(); cqPreview(); });
     fBtn.addEventListener('click', open);
     scopeBox.querySelector('select').addEventListener('change', () => { sync(); if (spec.bdScope === 'custom') open(); });
     wrap.appendChild(catBox);
     wrap.appendChild(scopeBox);
     wrap.appendChild(fBtn);
-    if (t === 'bdprogress') wrap.appendChild(bdWinControls(spec, cqPreview));
+    if (t === 'bdprogress') {
+      winBox = bdWinControls(spec, cqPreview);
+      wrap.appendChild(winBox);
+      [catBox, scopeBox].forEach(b => b.addEventListener('change', () => winBox.repaint()));
+    }
     sync();
   } else if (t === 'screentime') {
     Object.assign(spec, stQSpec(spec));

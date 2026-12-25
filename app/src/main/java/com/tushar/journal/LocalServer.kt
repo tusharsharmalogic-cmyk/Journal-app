@@ -205,7 +205,6 @@ object LocalServer {
             "/sync" -> json("status" to "skipped", "msg" to NO_DRIVE)
 
             "/entries" -> store("entries.json", "entries", post, req, JSONArray())
-            "/eras" -> store("eras.json", "eras", post, req, JSONArray())
             "/settings" -> store("settings.json", "settings", post, req, JSONObject.NULL)
             "/braindump" -> store("braindump.json", "items", post, req, JSONArray())
             "/braindump_priorities" -> store("braindump_priorities.json", "priorities", post, req, JSONArray())

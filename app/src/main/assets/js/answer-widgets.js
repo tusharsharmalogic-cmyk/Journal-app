@@ -83,7 +83,7 @@ function buildQField(spec, opts) {
             subs.forEach(s => {
               const srow = document.createElement('div');
               srow.style.cssText = (s.done ? 'text-decoration:line-through;color:var(--text2);' : '');
-              srow.textContent = (s.done ? '✓ ' : '○ ') + s.text;
+              srow.textContent = (s.done ? '✓ ' : '○ ') + s.text + (s.other ? ' (dusre time done)' : '');
               sList.appendChild(srow);
             });
             card.appendChild(sList);

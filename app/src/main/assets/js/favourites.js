@@ -21,16 +21,3 @@ function toggleStarCurrent() {
     starBtn.style.borderColor = entry.starred ? '#f5c518' : '';
   }
 }
-
-function renderFavouritesList() {
-  const container = document.getElementById('favourites-list');
-  if (!container) return;
-  const favs = state.entries.filter(e => e.starred);
-  if (favs.length === 0) {
-    container.innerHTML = `<div class="empty-state"><div class="icon">⭐</div><p>Koi favourite entry nahi hai abhi.<br>Entry par ★ click karo favourite karne ke liye.</p></div>`;
-    return;
-  }
-  container.innerHTML = '';
-  favs.forEach(entry => container.appendChild(makeEntryCard(entry, false)));
-}
-

@@ -5,37 +5,15 @@ function renderEntriesList() {
   const container = document.getElementById('entries-list-container');
   if (!container) return;
 
-  populateEntriesEraFilter();
-  const selectedEraId = document.getElementById('entries-era-filter')?.value || '';
-
-  let entries = state.entries;
-  if (selectedEraId) {
-    entries = entries.filter(entry => {
-      const era = getEraForDate(entry.date);
-      return era && era.id === selectedEraId;
-    });
-  }
-
+  const entries = state.entries;
   if (entries.length === 0) {
-    const msg = selectedEraId ? 'Is era mein koi entry nahi hai.' : 'No entries yet. Start writing!';
-    container.innerHTML = `<div class="empty-state"><div class="icon">📖</div><p>${msg}</p></div>`;
+    container.innerHTML = `<div class="empty-state"><div class="icon">📖</div><p>No entries yet. Start writing!</p></div>`;
     return;
   }
   container.innerHTML = '';
   entries.forEach(entry => {
     container.appendChild(makeEntryCard(entry, false));
   });
-}
-
-// Era dropdown ko current eras se refresh karta hai, selection preserve karte hue
-function populateEntriesEraFilter() {
-  const select = document.getElementById('entries-era-filter');
-  if (!select) return;
-  const eras = state.settings.eras || [];
-  const currentVal = select.value;
-  select.innerHTML = '<option value="">All Eras</option>' +
-    eras.map(era => `<option value="${era.id}">${era.emoji ? era.emoji + ' ' : ''}${era.name}</option>`).join('');
-  if (eras.find(e => e.id === currentVal)) select.value = currentVal;
 }
 
 function makeEntryCard(entry, forBackup=false) {

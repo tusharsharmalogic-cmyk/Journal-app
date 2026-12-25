@@ -111,10 +111,9 @@ function _mergeLegacyEntries(serverList, legacyList) {
 // true = server se data aa gaya (khali ho tab bhi). false = load nahi hua, save block rahega.
 async function loadStateFromFlask() {
   try {
-    const [eRes, sRes, erasRes] = await Promise.all([
+    const [eRes, sRes] = await Promise.all([
       fetch(`${FLASK_API}/entries`),
-      fetch(`${FLASK_API}/settings`),
-      fetch(`${FLASK_API}/eras`)
+      fetch(`${FLASK_API}/settings`)
     ]);
     if (!eRes.ok || !sRes.ok) return false;   // server error — khali state se kuch overwrite nahi karna
 
@@ -123,11 +122,7 @@ async function loadStateFromFlask() {
     state.entries = Array.isArray(ed.entries) ? ed.entries : [];
     if (sd.settings) state.settings = { ...state.settings, ...sd.settings };
 
-    // Eras alag file se load karo (agar settings mein nahi hain)
-    if (erasRes.ok) {
-      const erd = await erasRes.json();
-      if (erd.eras && erd.eras.length > 0) state.settings.eras = erd.eras;
-    }
+    delete state.settings.eras; // Eras section hata diya, settings backup me bhi na jaye
 
     // One-time migration: purani localStorage copy ko merge karo
     let needSave = false;

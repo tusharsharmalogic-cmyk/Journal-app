@@ -27,7 +27,6 @@ function renderLastBackupTimes() {
   };
   const el = id => document.getElementById(id);
   if (el('last-backup-journal')) el('last-backup-journal').textContent = fmt('last_backup_journal');
-  if (el('last-backup-eras')) el('last-backup-eras').textContent = fmt('last_backup_eras');
   if (el('last-backup-settings')) el('last-backup-settings').textContent = fmt('last_backup_settings');
   if (el('last-backup-capture')) el('last-backup-capture').textContent = fmt('last_backup_capture');
 }
@@ -73,32 +72,6 @@ function exportFiltered() {
   localStorage.setItem('last_backup_journal', new Date().toISOString());
   renderLastBackupTimes();
   showToast('✅ Exported ' + entries.length + ' entries!');
-}
-
-// ---- Eras backup ----
-function exportErasBackup() {
-  const eras = state.settings.eras || [];
-  downloadFile(JSON.stringify({ eras, exportedAt: new Date().toISOString() }, null, 2), 'eras_backup_' + new Date().toISOString().slice(0,10) + '.json', 'application/json');
-  localStorage.setItem('last_backup_eras', new Date().toISOString());
-  renderLastBackupTimes();
-  showToast('✅ Eras exported!');
-}
-function importErasBackup(event) {
-  const file = event.target.files[0]; if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const data = JSON.parse(e.target.result);
-      const eras = data.eras || data;
-      if (!Array.isArray(eras)) { showToast('❌ Invalid eras file!'); return; }
-      if (!confirm(`Import ${eras.length} eras? This will replace existing eras.`)) return;
-      state.settings.eras = eras; saveState();
-      renderEraCurrentView();
-      showToast('✅ Eras imported!');
-    } catch { showToast('❌ Could not read file!'); }
-  };
-  reader.readAsText(file);
-  event.target.value = '';
 }
 
 // ---- Settings backup ----

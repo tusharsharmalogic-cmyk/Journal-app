@@ -7,6 +7,7 @@ function doSearch() {
   const cat = document.getElementById('filter-cat')?.value || '';
   const from = document.getElementById('filter-date-from')?.value;
   const to = document.getElementById('filter-date-to')?.value;
+  const star = document.getElementById('filter-star')?.value || '';
 
   // Populate filter dropdowns — always refresh moods from settings
   const moodSel = document.getElementById('filter-mood');
@@ -32,8 +33,10 @@ function doSearch() {
   if (from) results = results.filter(e => new Date(e.date) >= new Date(from));
   if (to) results = results.filter(e => new Date(e.date) <= new Date(to + 'T23:59:59'));
 
+  if (star) results = results.filter(e => e.starred);
+
   window._searchResults = results;
-  const hasFilter = !!(q || mood || cat || from || to);
+  const hasFilter = !!(q || mood || cat || from || to || star);
   const dlWrap = document.getElementById('search-download-wrap');
   if (dlWrap) dlWrap.style.display = (hasFilter && results.length > 0) ? 'block' : 'none';
 
@@ -74,6 +77,7 @@ function clearSearch() {
   document.getElementById('filter-cat').value = '';
   document.getElementById('filter-date-from').value = '';
   document.getElementById('filter-date-to').value = '';
+  document.getElementById('filter-star').value = '';
   doSearch();
 }
 

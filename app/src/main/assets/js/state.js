@@ -12,7 +12,6 @@ let state = {
     categories: ['Personal','Work','Travel','Health','Goals','Gratitude','Dreams','Ideas'],
     moods: ['😄 Happy','😌 Calm','😔 Sad','😤 Angry','😰 Anxious','🥱 Tired','😍 Excited','🤔 Thoughtful','😶 Neutral','🥰 Grateful'],
     fontSize: '0.9rem',
-    eras: [],
     autoSync: true,       // Drive auto sync toggle — settings mein persist hota hai
     driveUploaded: {}     // { entryId: true } — Drive pe uploaded entries track karna
   }

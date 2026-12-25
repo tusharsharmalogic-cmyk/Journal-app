@@ -10,72 +10,9 @@
   .star-btn:hover { transform: scale(1.2); }
 
   /* ---- ERA SYSTEM ---- */
-  .era-timeline { position: relative; padding-left: 24px; }
-  .era-timeline::before { content: ''; position: absolute; left: 8px; top: 0; bottom: 0; width: 2px; background: var(--border); }
-  .era-month-group { margin-bottom: 32px; }
-  .era-month-label { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 12px; padding-left: 8px; }
-  .era-day-row { display: flex; align-items: stretch; margin-bottom: 6px; position: relative; }
-  .era-day-dot { position: absolute; left: -20px; top: 50%; transform: translateY(-50%); width: 10px; height: 10px; border-radius: 50%; background: var(--border); border: 2px solid var(--bg); flex-shrink: 0; z-index: 1; }
-  .era-day-dot.has-entry { background: var(--accent); }
-  .era-day-card { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; min-height: 46px; transition: border-color 0.2s; }
-  .era-day-card:hover { border-color: var(--accent); }
-  .era-day-date { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text2); flex-shrink: 0; width: 36px; text-align: center; }
-  .era-day-era-band { width: 6px; border-radius: 4px; align-self: stretch; flex-shrink: 0; min-height: 20px; }
-  .era-day-entries { flex: 1; display: flex; flex-direction: column; gap: 3px; }
-  .era-day-entry-title { font-size: 0.82rem; font-weight: 600; color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .era-day-entry-title:hover { color: var(--accent); }
-  .era-day-entry-title .star-inline { color: #f5c518; font-size: 0.75rem; margin-right: 3px; }
-  .era-day-empty { font-size: 0.78rem; color: var(--text2); font-style: italic; }
-  .era-label-badge { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; flex-shrink: 0; }
-  .era-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
-  .era-item { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-  .era-color-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
-  .era-item-info { flex: 1; }
-  .era-item-name { font-weight: 700; font-size: 0.9rem; color: var(--text); }
-  .era-item-dates { font-size: 0.75rem; color: var(--text2); font-family: var(--font-mono); margin-top: 2px; }
-  .era-add-form { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .era-add-form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .era-add-form input[type="text"] { flex: 1; min-width: 140px; }
-  .era-add-form input[type="date"] { flex: 1; min-width: 130px; }
-  .era-color-picker { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
-  .era-color-opt { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
-  .era-color-opt.selected { border-color: var(--text); transform: scale(1.2); }
-  .era-nav-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-  .era-legend-chip { display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; border: 1.5px solid transparent; cursor: pointer; transition: all 0.18s; }
-  .era-legend-chip.active { border-color: var(--text); }
-  .era-nav-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-  .era-nav-controls button { padding: 6px 14px; }
-  .era-nav-month-label { font-family: var(--font-display); font-size: 1rem; font-weight: 700; color: var(--text); flex: 1; text-align: center; }
-  .era-star-filter { display: flex; gap: 6px; margin-bottom: 16px; }
-  .era-star-filter button { padding: 5px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; border: 1.5px solid var(--border); background: none; color: var(--text2); cursor: pointer; transition: all 0.18s; }
-  .era-star-filter button.active { background: var(--accent-light); color: var(--accent); border-color: var(--accent); }
   .active-view-btn { background: var(--accent-light) !important; color: var(--accent) !important; border-color: var(--accent) !important; }
 
   /* ---- ERA GRID ---- */
-  .era-grid-wrap { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-  .era-grid-header { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 4px; }
-  .era-grid-dow { text-align: center; font-size: 0.68rem; font-weight: 700; color: var(--text2); padding: 4px 0; text-transform: uppercase; letter-spacing: 0.05em; }
-  .era-grid-cell {
-    aspect-ratio: 1;
-    border-radius: 8px;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    font-size: 0.78rem; font-weight: 600;
-    cursor: pointer;
-    position: relative;
-    border: 1.5px solid transparent;
-    transition: all 0.15s;
-    overflow: hidden;
-    min-height: 38px;
-  }
-  .era-grid-cell:hover { border-color: var(--accent); z-index: 1; transform: scale(1.08); }
-  .era-grid-cell.today { border-color: var(--accent) !important; box-shadow: 0 0 0 2px var(--accent-light); }
-  .era-grid-cell.empty { cursor: default; background: transparent !important; }
-  .era-grid-cell.empty:hover { transform: none; border-color: transparent; }
-  .era-grid-day-num { font-size: 0.82rem; font-weight: 700; line-height: 1; z-index: 1; }
-  .era-grid-dot { width: 5px; height: 5px; border-radius: 50%; background: white; margin-top: 3px; z-index: 1; opacity: 0.9; }
-  .era-grid-era-bar { position: absolute; bottom: 0; left: 0; right: 0; height: 4px; }
-  .era-grid-month-title { font-family: var(--font-display); font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 8px; margin-top: 4px; }
 
   /* ---- BACKUP ---- */
   /* ---- BOTTOM NAV (mobile only) ---- */
@@ -108,10 +45,6 @@
   .bnav-item.active .bicon { transform: scale(1.15); }
 
   /* ---- ERA TIMELINE MOBILE FIX ---- */
-  .era-day-card { overflow: hidden; }
-  .era-day-entries { min-width: 0; overflow: hidden; }
-  .era-day-entry-title { max-width: 100%; }
-  .era-label-badge { max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 
   @media (max-width: 700px) {
     :root { --sidebar-w: 0px; }
@@ -169,14 +102,6 @@
     .cq-list-item { flex-direction: column; align-items: flex-start; gap: 6px; }
     .detail-content { padding: 16px; font-size: 0.88rem; }
     /* ERA TIMELINE MOBILE */
-    .era-timeline { padding-left: 18px; }
-    .era-day-card { padding: 8px 8px; gap: 6px; }
-    .era-day-date { width: 28px; font-size: 0.68rem; }
-    .era-label-badge { display: none; }
-    .era-day-era-band { width: 4px; }
-    .era-day-entry-title { font-size: 0.78rem; }
-    .era-nav-controls { gap: 6px; }
-    .era-legend-chip { font-size: 0.7rem; padding: 3px 7px; }
   }
   @media (max-width: 380px) {
     .entry-meta-row { grid-template-columns: 1fr; }

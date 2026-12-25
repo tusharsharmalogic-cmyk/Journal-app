@@ -143,7 +143,8 @@ class TaskListActivity : AppCompatActivity() {
                 val len = if (undated) 0L else
                     Math.round((day.parse(end)!!.time - day.parse(start)!!.time) / 86400000.0) + 1
                 val max = f.optInt("maxDays", 0)
-                if (len < 2 || (max > 0 && len > max)) continue
+                val min = f.optInt("minDays", 0)
+                if (len < 2 || (min > 0 && len < min) || (max > 0 && len > max)) continue
             }
             if (!undated) {
                 if (noDate) continue

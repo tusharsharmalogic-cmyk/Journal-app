@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/backup-detail.css">
 <link rel="stylesheet" href="css/questions.css">
 <link rel="stylesheet" href="css/era-mobile.css">
+<link rel="stylesheet" href="css/calendar.css">
 <link rel="stylesheet" href="css/lock.css">
 <link rel="stylesheet" href="css/backup-page.css">
 <link rel="stylesheet" href="css/screentime.css">
@@ -43,11 +44,8 @@
     <button class="nav-item active" onclick="showPage('new-entry')">
       <span class="icon">✏️</span><span>New Entry</span>
     </button>
-    <button class="nav-item" onclick="showPage('favourites')">
-      <span class="icon">⭐</span><span>Favourites</span>
-    </button>
-    <button class="nav-item" onclick="showPage('eras')">
-      <span class="icon">🗓️</span><span>Eras</span>
+    <button class="nav-item" onclick="showPage('calendar')">
+      <span class="icon">📅</span><span>Calendar</span>
     </button>
 
     <button class="nav-item" onclick="showPage('search')">
@@ -81,8 +79,7 @@
 <!-- BOTTOM NAV (mobile) -->
 <nav id="bottom-nav">
   <button class="bnav-item active" onclick="showPage('new-entry')" id="bnav-new-entry"><span class="bicon">✏️</span><span>Write</span></button>
-  <button class="bnav-item" onclick="showPage('favourites')" id="bnav-favourites"><span class="bicon">⭐</span><span>Stars</span></button>
-  <button class="bnav-item" onclick="showPage('eras')" id="bnav-eras"><span class="bicon">🗓️</span><span>Eras</span></button>
+  <button class="bnav-item" onclick="showPage('calendar')" id="bnav-calendar"><span class="bicon">📅</span><span>Calendar</span></button>
 
   <button class="bnav-item" onclick="showPage('search')" id="bnav-search"><span class="bicon">📖</span><span>Entries</span></button>
   <button class="bnav-item" onclick="showPage('braindump')" id="bnav-braindump"><span class="bicon">🧠</span><span>Capture</span></button>
@@ -169,88 +166,8 @@
   <!-- ======= QUESTIONS PAGE ======= -->
 
 
-  <!-- ======= FAVOURITES PAGE ======= -->
-  <div class="page" id="page-favourites">
-    <div class="section-header"><h2>⭐ Favourites</h2></div>
-    <div id="favourites-list" class="entries-list"></div>
-  </div>
 
-  <!-- ======= ERAS PAGE ======= -->
-  <div class="page" id="page-eras">
-    <!-- Header row -->
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-      <h2 style="font-family:var(--font-display);font-size:1.5rem;">🗓️ Eras</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-outline btn-sm" onclick="exportEras()" title="Eras export karein">⬇ Export</button>
-        <label class="btn btn-outline btn-sm" style="cursor:pointer;" title="Eras import karein">⬆ Import<input type="file" accept=".json" style="display:none;" onchange="importEras(event)"></label>
-        <button class="btn btn-primary btn-sm" onclick="toggleEraForm()">+ New Era</button>
-      </div>
-    </div>
-
-    <!-- Era Add Form -->
-    <div class="era-add-form" id="era-add-form" style="display:none;margin-bottom:20px;">
-      <div style="font-weight:700;font-size:0.9rem;color:var(--text);margin-bottom:4px;" id="era-form-title">New Era</div>
-      <div class="era-add-form-row">
-        <input type="text" id="era-emoji-input" placeholder="😀" maxlength="4" style="width:56px;flex:none;text-align:center;font-size:1.15rem;padding:6px 4px;">
-        <input type="text" id="era-name-input" placeholder="Era name (e.g. Termux Era)" style="flex:1;">
-      </div>
-      <div class="era-add-form-row">
-        <input type="date" id="era-start-input">
-        <span style="color:var(--text2);font-size:0.82rem;align-self:center;">to</span>
-        <input type="date" id="era-end-input" placeholder="End (optional)">
-      </div>
-      <div>
-        <div style="font-size:0.75rem;color:var(--text2);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;">Color</div>
-        <div class="era-color-picker" id="era-color-picker"></div>
-        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
-          <label style="font-size:0.75rem;color:var(--text2);font-weight:600;">Custom:</label>
-          <input type="color" id="era-custom-color" value="#c17f4a" style="width:36px;height:28px;padding:0 2px;border:1.5px solid var(--border);border-radius:6px;cursor:pointer;background:var(--surface);" oninput="setEraCustomColor(this.value)">
-          <button class="btn btn-outline btn-sm" onclick="addEraCustomColor()" style="font-size:0.75rem;">+ Add to palette</button>
-        </div>
-      </div>
-      <div>
-        <div style="font-size:0.75rem;color:var(--text2);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;">Comment (optional)</div>
-        <textarea id="era-comment-input" placeholder="Is era ke baare mein kuch likho..." rows="3" style="width:100%;resize:vertical;font-family:inherit;font-size:0.85rem;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);"></textarea>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn btn-primary btn-sm" id="era-save-btn" onclick="saveEra()">Save Era</button>
-        <button class="btn btn-outline btn-sm" onclick="toggleEraForm()">Cancel</button>
-      </div>
-    </div>
-
-    <!-- Era Legend -->
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-      <span style="font-size:0.78rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;" id="era-legend-year-label">Eras</span>
-      <button class="btn btn-ghost btn-sm" id="era-year-toggle-btn" onclick="toggleEraYearView()" style="font-size:0.75rem;padding:3px 10px;">View All</button>
-    </div>
-    <div class="era-nav-legend" id="era-legend"></div>
-
-    <!-- View toggle + Star filter -->
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
-      <div class="era-star-filter" style="margin-bottom:0;">
-        <button id="era-filter-all" class="active" onclick="setEraStarFilter('all')">All entries</button>
-        <button id="era-filter-starred" onclick="setEraStarFilter('starred')">⭐ Starred only</button>
-      </div>
-      <div style="display:flex;gap:6px;">
-        <button id="era-view-timeline-btn" class="btn btn-outline btn-sm active-view-btn" onclick="setEraView('timeline')">☰ Timeline</button>
-        <button id="era-view-grid-btn" class="btn btn-outline btn-sm" onclick="setEraView('grid')">⊞ Grid</button>
-      </div>
-    </div>
-
-    <!-- Month nav -->
-    <div class="era-nav-controls">
-      <button class="btn btn-outline btn-sm" onclick="eraMonthNav(-1)">◀</button>
-      <div class="era-nav-month-label" id="era-month-label">—</div>
-      <button class="btn btn-outline btn-sm" onclick="eraMonthNav(1)">▶</button>
-      <button class="btn btn-ghost btn-sm" onclick="eraGoToday()">Today</button>
-    </div>
-
-    <!-- Timeline view -->
-    <div class="era-timeline" id="era-timeline-container"></div>
-
-    <!-- Grid view -->
-    <div id="era-grid-container" style="display:none;"></div>
-  </div>
+  <div class="page" id="page-calendar"><div id="cal-root"></div></div>
 
   <!-- ======= SEARCH PAGE ======= -->
   <div class="page" id="page-search">
@@ -264,6 +181,7 @@
       <select id="filter-cat" onchange="doSearch()"><option value="">All Categories</option></select>
       <input type="date" id="filter-date-from" onchange="doSearch()" title="From date">
       <input type="date" id="filter-date-to" onchange="doSearch()" title="To date">
+      <select id="filter-star" onchange="doSearch()"><option value="">All entries</option><option value="starred">⭐ Starred only</option></select>
       <button class="btn btn-outline btn-sm" onclick="clearSearch()">Clear Filters</button>
     </div>
     <div id="search-download-wrap" style="display:none;margin-bottom:14px;">
@@ -361,9 +279,11 @@
         <div class="bd-chips" id="bd-f-multi" style="margin-top:8px;"></div>
         <div class="bd-chips" id="bd-f-only" style="margin-top:8px;"></div>
         <div id="bd-f-max-row" style="display:none;margin-top:8px;gap:8px;align-items:center;font-size:0.85rem;">
+          <span>Min</span>
+          <input type="number" id="bd-f-mindays" min="2" step="1" inputmode="numeric" placeholder="-" onchange="bdDaysLimitChange('minDays', this)" style="width:70px;font-size:0.85rem;padding:7px 10px;">
           <span>Max</span>
-          <input type="number" id="bd-f-maxdays" min="2" step="1" inputmode="numeric" placeholder="sab" onchange="bdMaxDaysChange()" style="width:80px;font-size:0.85rem;padding:7px 10px;">
-          <span>din wale task</span>
+          <input type="number" id="bd-f-maxdays" min="2" step="1" inputmode="numeric" placeholder="-" onchange="bdDaysLimitChange('maxDays', this)" style="width:70px;font-size:0.85rem;padding:7px 10px;">
+          <span>din</span>
         </div>
 
         <div class="bd-flabel">Status</div>
@@ -403,7 +323,7 @@
     <!-- Archive -->
     <div class="bd-box collapsed" id="bd-done-box" style="margin-top:24px;">
       <div class="bd-box-head" onclick="bdToggleUI('done')">
-        <span>✅ Completed <span class="bd-badge" id="bd-done-count"></span></span><span class="bd-chev">▾</span>
+        <span>✅ Done + filter se bahar <span class="bd-badge" id="bd-done-count"></span></span><span class="bd-chev">▾</span>
       </div>
       <div class="bd-box-body" style="padding-top:2px;">
         <div id="bd-done-list"></div>
@@ -444,15 +364,6 @@
         <div id="upload-current-entry" style="font-size:0.75rem;color:var(--text2);margin-top:6px;font-style:italic;"></div>
       </div>
       <div id="upload-result-summary" style="display:none;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--border);margin-bottom:12px;font-size:0.82rem;"></div>
-    </div>
-
-    <!-- Eras Backup -->
-    <div class="backup-section">
-      <h3>🗓️ Eras Backup</h3>
-      <div class="backup-options">
-        <button class="btn btn-primary" onclick="exportErasBackup()">⬇ Export Eras (JSON)</button>
-        <label class="btn btn-outline" style="cursor:pointer;">⬆ Import Eras <input type="file" accept=".json" style="display:none" onchange="importErasBackup(event)"></label>
-      </div>
     </div>
 
     <!-- Settings Backup -->
@@ -813,14 +724,6 @@
   </div>
 </div>
 
-<!-- ======= ERA VIEW MODAL ======= -->
-<div class="modal-overlay" id="era-view-modal">
-  <div class="modal" style="max-width:420px;">
-    <button class="modal-close" onclick="closeModal('era-view-modal')">✕</button>
-    <div id="era-view-modal-content"></div>
-  </div>
-</div>
-
 <!-- ======= SAVE LOCALLY MODAL ======= -->
 <div class="modal-overlay" id="save-local-modal">
   <div class="modal" style="max-width:360px;padding:20px;">
@@ -872,7 +775,7 @@
 <script src="js/ui-helpers.js"></script>
 <script src="js/question-session.js"></script>
 <script src="js/favourites.js"></script>
-<script src="js/eras.js"></script>
+<script src="js/calendar.js"></script>
 <script src="js/rclone.js"></script>
 <script src="js/tasks.js"></script>
 <script src="js/other-modules.js"></script>

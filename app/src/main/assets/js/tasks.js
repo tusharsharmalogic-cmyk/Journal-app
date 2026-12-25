@@ -84,7 +84,8 @@ function bdQFilter(f) {
     from: f.from || '', to: f.to || '', multi: f.multi !== false,
     status: arr(f.status), cats: arr(f.cats), pris: arr(f.pris),
     noDate: !!f.noDate, undated: !!f.undated,
-    onlyMulti: !!f.onlyMulti, maxDays: parseInt(f.maxDays, 10) >= 1 ? parseInt(f.maxDays, 10) : ''
+    onlyMulti: !!f.onlyMulti, maxDays: parseInt(f.maxDays, 10) >= 1 ? parseInt(f.maxDays, 10) : '',
+    minDays: parseInt(f.minDays, 10) >= 1 ? parseInt(f.minDays, 10) : ''
   };
 }
 // today/days har din aage badhte hain
@@ -103,7 +104,7 @@ function bdQFilterText(filter) {
   if (f.status.length) out.push(f.status.join('/'));
   if (f.pris.length) out.push(f.pris.map(id => (getBDPriorities().find(p => p.id === id) || {label: id}).label).join(', '));
   if (!f.multi) out.push('multi-day off');
-  if (f.onlyMulti) out.push('sirf multi-day' + (f.maxDays ? ' ≤' + f.maxDays + 'd' : ''));
+  if (f.onlyMulti) out.push('sirf multi-day' + (f.minDays ? ' ≥' + f.minDays + 'd' : '') + (f.maxDays ? ' ≤' + f.maxDays + 'd' : ''));
   return out.join(' · ');
 }
 function bdSpecCatLabel(o) {
@@ -161,7 +162,16 @@ function bdWinControls(spec, onChange) {
       d.appendChild(sel);
       wrap.appendChild(d);
     });
+    const d = bdQuestionData(spec);
+    const pv = document.createElement('div');
+    pv.className = 'qb-preview';
+    pv.style.cssText = 'margin-top:8px;font-size:0.82rem;white-space:pre-wrap;word-break:break-word;';
+    pv.textContent = ['👁 Aaj ' + bdWinLabel(spec) + ': ' + d.doneN + ' / ' + d.total + ' complete']
+      .concat(d.tasks.map(t => [(t.done ? '☑ ' : '☐ ') + t.text + (t.other ? ' (dusre time done)' : '')]
+        .concat(t.subtasks.map(s => '    ' + (s.done ? '✓ ' : '○ ') + s.text + (s.other ? ' (dusre time done)' : ''))).join('\n'))).join('\n');
+    wrap.appendChild(pv);
   };
+  wrap.repaint = paint;
   paint();
   return wrap;
 }
@@ -211,10 +221,12 @@ function bdOpenQFilter(spec, onSave) {
     chip(mg, f.multi, '🔁 Multi-day tasks: ' + (f.multi ? 'ON' : 'OFF'), () => { f.multi = !f.multi; });
     chip(mg, f.onlyMulti, '📆 Sirf multi-day: ' + (f.onlyMulti ? 'ON' : 'OFF'), () => { f.onlyMulti = !f.onlyMulti; });
     if (f.onlyMulti) {
-      el('div', box, 'Max kitne din wale task (khali = sab)', 'font-size:0.78rem;color:var(--text2);margin-top:8px;');
-      const n = el('input', box, '', 'width:100%;margin-top:4px;');
-      n.type = 'number'; n.min = 2; n.inputMode = 'numeric'; n.placeholder = 'e.g. 5'; n.value = f.maxDays || '';
-      n.oninput = () => { f.maxDays = n.value; };
+      [['minDays', 'Min din (khali = koi limit nahi)'], ['maxDays', 'Max din (khali = koi limit nahi)']].forEach(([key, label]) => {
+        el('div', box, label, 'font-size:0.78rem;color:var(--text2);margin-top:8px;');
+        const n = el('input', box, '', 'width:100%;margin-top:4px;');
+        n.type = 'number'; n.min = 2; n.inputMode = 'numeric'; n.value = f[key] || '';
+        n.oninput = () => { f[key] = n.value; };
+      });
     }
 
     const sg = group('Status');
@@ -272,7 +284,8 @@ function bdQuestionData(spec) {
     if (scope === 'all') return true;
     if (!sp) return scope === 'today_nodate';
     return sp[0] <= today && today <= sp[1];
-  }).map(i => spec && spec.bdWin ? Object.assign({}, i, {done: bdDoneInWin(i, spec), other: i.done && !bdDoneInWin(i, spec)}) : i)
+  }).map(i => spec && spec.bdWin ? Object.assign({}, i, {done: bdDoneInWin(i, spec), other: i.done && !bdDoneInWin(i, spec),
+      subtasks: (i.subtasks || []).map(s => Object.assign({}, s, {done: bdDoneInWin(s, spec), other: !!s.done && !bdDoneInWin(s, spec)}))}) : i)
     .sort((a, b) => (!!a.done - !!b.done) || (bdPriRank(a.priority) - bdPriRank(b.priority)))
     .map(i => ({
       other: !!i.other,
@@ -284,7 +297,8 @@ function bdQuestionData(spec) {
       priority: (getBDPriorities().find(p => p.id === i.priority) || {label: i.priority || ''}).label,
       subtasks: (i.subtasks || []).map(s => ({
         text: String(s.text || '').replace(/\s+/g, ' ').trim(),
-        done: !!s.done
+        done: !!s.done,
+        other: !!s.other
       }))
     }));
   return {
@@ -306,7 +320,7 @@ function bdQuestionText(spec, type) {
       const sd = subs.filter(x => x.done).length;
       const spct = Math.round(sd * 100 / subs.length);
       s += ' {subtasks ' + sd + '/' + subs.length + ' ' + spct + '%: ' +
-        subs.map(x => (x.done ? '✓ ' : '✗ ') + x.text).join(', ') + '}';
+        subs.map(x => (x.done ? '✓ ' : '✗ ') + x.text + (x.other ? ' (dusre time done)' : '')).join(', ') + '}';
     }
     return s;
   };
@@ -410,11 +424,11 @@ function bdApplyTicks(items) {
     if (!events.length) return;
     events.sort((x, y) => x.k.at.localeCompare(y.k.at));
     events.forEach(({k, s}) => {
-      if (s) { s.done = k.done; i.done = subs.every(x => x.done); }
+      if (s) { bdMarkSub(s, k.done, k.at, true); i.done = subs.every(x => x.done); }
       else {
         i.done = k.done;
-        if (k.done) subs.forEach(x => x.done = true);
-        else if (subs.length && subs.every(x => x.done)) subs.forEach(x => x.done = false);
+        if (k.done) subs.forEach(x => bdMarkSub(x, true, k.at));
+        else if (subs.length && subs.every(x => x.done)) subs.forEach(x => bdMarkSub(x, false));
       }
       if (i.done) i.doneAt = k.at; else delete i.doneAt;
     });
@@ -687,7 +701,7 @@ function bdMatchBase(i, f = bdF) {
   if (f.pris.length && !f.pris.includes(i.priority)) return false;
   if (f.onlyMulti) { // task ki total lambai (start se deadline), bache hue din se matlab nahi
     const sp = bdSpan(i), len = sp ? bdDiffDays(sp[0], sp[1]) + 1 : 0;
-    if (len < 2 || (f.maxDays && len > f.maxDays)) return false;
+    if (len < 2 || (f.minDays && len < f.minDays) || (f.maxDays && len > f.maxDays)) return false;
   }
   return true;
 }
@@ -718,9 +732,9 @@ function bdToggleF(kind, val) {
 }
 function bdToggleMulti() { bdF.multi = bdF.multi === false; renderBDList(); }
 function bdToggleOnlyMulti() { bdF.onlyMulti = !bdF.onlyMulti; renderBDList(); }
-function bdMaxDaysChange() {
-  const n = parseInt(document.getElementById('bd-f-maxdays').value, 10);
-  bdF.maxDays = n >= 1 ? n : '';
+function bdDaysLimitChange(key, el) {
+  const n = parseInt(el.value, 10);
+  bdF[key] = n >= 1 ? n : '';
   renderBDList();
 }
 function bdToggleNoDate() { bdF.noDate = !bdF.noDate; renderBDList(); }
@@ -753,7 +767,7 @@ function bdDaysChange() {
 }
 function bdClearFilters() {
   bdF.cats = []; bdF.pris = []; bdF.status = []; bdF.noDate = false;
-  bdF.from = ''; bdF.to = ''; bdF.autoToday = false; bdF.span = ''; bdF.multi = true; bdF.onlyMulti = false; bdF.maxDays = '';
+  bdF.from = ''; bdF.to = ''; bdF.autoToday = false; bdF.span = ''; bdF.multi = true; bdF.onlyMulti = false; bdF.maxDays = ''; bdF.minDays = '';
   renderBDList();
   showToast('🧹 Filters clear — saare dated tasks dikh rahe hain');
 }
@@ -790,6 +804,8 @@ function renderBDFilterUI() {
   const mxRow = document.getElementById('bd-f-max-row'), mx = document.getElementById('bd-f-maxdays');
   if (mxRow) mxRow.style.display = bdF.onlyMulti ? 'flex' : 'none';
   if (mx) mx.value = bdF.maxDays || '';
+  const mn = document.getElementById('bd-f-mindays');
+  if (mn) mn.value = bdF.minDays || '';
   const nd = document.getElementById('bd-f-nodate');
   if (nd) nd.innerHTML = chip(bdF.noDate, '📌 No date', 'bdToggleNoDate()');
 
@@ -869,12 +885,18 @@ function deleteBDItem(id) {
 }
 
 // ---------- done / subtasks ----------
+// subtask ka apna done time; pehle se done ho to purana time rehta hai (force = tile ka asli tick)
+function bdMarkSub(s, done, at, force) {
+  if (!done) delete s.doneAt;
+  else if (force || !s.done) s.doneAt = at;
+  s.done = done;
+}
 function toggleBDItem(id) {
   const items = getBDItems();
   const it = items.find(i => i.id === id); if (!it) return;
   it.done = !it.done;
   if (it.done) it.doneAt = new Date().toISOString(); else delete it.doneAt;
-  if (it.subtasks && it.subtasks.length) it.subtasks.forEach(s => s.done = it.done);
+  (it.subtasks || []).forEach(s => bdMarkSub(s, it.done, it.doneAt));
   bdDropTick(id); saveBDItems(items); renderBDList();
   if (it.done) showToast('✅ Done!');
 }
@@ -907,7 +929,7 @@ function bdToggleSub(id, sid) {
   const items = getBDItems();
   const it = items.find(i => i.id === id); if (!it) return;
   const s = (it.subtasks || []).find(x => x.id === sid); if (!s) return;
-  s.done = !s.done;
+  bdMarkSub(s, !s.done, new Date().toISOString());
   it.done = it.subtasks.length > 0 && it.subtasks.every(x => x.done);
   if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
   bdDropTick(id); saveBDItems(items); renderBDList();
@@ -1069,7 +1091,7 @@ function bdMakeSubtask(childId, parentId) {
   if (child.categoryId !== parent.categoryId) { showToast('⚠️ Dono task ek hi category ke hone chahiye'); return; }
   if (!confirm(`"${child.text}" ko "${parent.text}" ka subtask banayein? Subtask ki apni date aur priority nahi hoti.`)) return;
   // Subtask ek hi level ke hote hain, isliye child ke subtasks uske theek baad aate hain
-  const moved = [{id: child.id, text: child.text, done: !!child.done}].concat(child.subtasks || []);
+  const moved = [{id: child.id, text: child.text, done: !!child.done, doneAt: child.done ? child.doneAt : undefined}].concat(child.subtasks || []);
   parent.subtasks = (parent.subtasks || []).concat(moved);
   parent.open = true;
   parent.done = !!parent.done && moved.every(s => s.done);
@@ -1267,7 +1289,7 @@ function renderBDList() {
     ? archived.map(i => bdCardHTML(i, today, true)).join('')
     : '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Archive khali hai.</div>';
 
-  renderBDDone(items, today);
+  renderBDDone(items, today, new Set(dated.concat(undated).map(i => i.id)));
   renderBDAnalysis(items);
 
   if (bdFocusSub) {
@@ -1277,22 +1299,22 @@ function renderBDList() {
   }
 }
 
-// Ab tak ke saare done tasks (filter ka asar nahi), complete hone ki date se, latest upar
+// Saare done tasks + jo upar list me nahi dikh rahe (filter/archive). Date wise, latest upar
 function bdDoneDay(i) {
-  if (i.doneAt) return bdLocalDate(new Date(i.doneAt));
+  if (i.done && i.doneAt) return bdLocalDate(new Date(i.doneAt));
   const sp = bdSpan(i); // purane tasks jinme doneAt nahi hai
   return sp ? sp[1] : (i.createdAt ? bdLocalDate(new Date(i.createdAt)) : '');
 }
-function renderBDDone(items, today) {
+function renderBDDone(items, today, shown) {
   const list = document.getElementById('bd-done-list');
   if (!list) return;
-  const rows = items.filter(i => i.done)
+  const rows = items.filter(i => i.done || !shown.has(i.id))
     .map(i => ({i, day: bdDoneDay(i)}))
     .sort((a, b) => b.day.localeCompare(a.day) || String(b.i.doneAt || '').localeCompare(String(a.i.doneAt || '')));
   const count = document.getElementById('bd-done-count');
   if (count) count.textContent = rows.length;
   if (!rows.length) {
-    list.innerHTML = '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Abhi koi task complete nahi hua.</div>';
+    list.innerHTML = '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Koi task nahi.</div>';
     return;
   }
   const perDay = {};

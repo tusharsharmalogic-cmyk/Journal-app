@@ -197,11 +197,11 @@ function showPage(name) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const page = document.getElementById('page-' + name);
   if (page) page.classList.add('active');
-  const navIdx = ['new-entry','favourites','eras','search','braindump','other','screentime','backup','settings'];
+  const navIdx = ['new-entry','calendar','search','braindump','other','screentime','backup','settings'];
   const navItems = document.querySelectorAll('.nav-item');
   const idx = navIdx.indexOf(name);
   if (idx >= 0 && navItems[idx]) navItems[idx].classList.add('active');
-  const titles = {'new-entry':'New Entry','entries':'All Entries','favourites':'⭐ Favourites','eras':'🗓️ Era Timeline','search':'📖 Entries','braindump':'🧠 Thought Capture','other':'🗂️ Other','screentime':'📱 Screen Time','backup':'Backup & Restore','settings':'Settings'};
+  const titles = {'new-entry':'New Entry','entries':'All Entries','calendar':'📅 Calendar','search':'📖 Entries','braindump':'🧠 Thought Capture','other':'🗂️ Other','screentime':'📱 Screen Time','backup':'Backup & Restore','settings':'Settings'};
   document.getElementById('page-title').textContent = titles[name] || name;
   currentPage = name;
   // sync bottom nav
@@ -212,8 +212,8 @@ function showPage(name) {
 }
 
 function refreshPage() {
-    if (currentPage === 'favourites') renderFavouritesList();
-  if (currentPage === 'eras') renderEraCurrentView();
+    
+  if (currentPage === 'calendar') renderCalendar();
   if (currentPage === 'braindump') renderBDList();
   if (currentPage === 'backup') { renderBackupList(); renderLastBackupTimes(); }
   if (currentPage === 'other') loadOtherList();
