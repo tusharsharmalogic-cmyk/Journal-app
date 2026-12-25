@@ -56,7 +56,7 @@ function buildQField(spec, opts) {
           const row = document.createElement('div');
           row.style.cssText = 'font-size:0.88rem;line-height:1.5;word-break:break-word;' +
             (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
-          row.textContent = (t.done ? '☑ ' : '☐ ') + t.text;
+          row.textContent = (t.done ? '☑ ' : '☐ ') + t.text + (t.other ? ' (dusre time done)' : '');
           card.appendChild(row);
           if (t.deadline) {
             const dl = document.createElement('div');

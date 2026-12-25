@@ -57,11 +57,13 @@ function cqToBuilder(q) {
     showMax: !!s.showMax,
     bdCat: s.bdCat || '',
     bdScope: s.bdScope || 'today',
+    bdWin: !!s.bdWin, bdFrom: s.bdFrom, bdTo: s.bdTo,
     stDay: s.stDay, stFrom: s.stFrom, stTo: s.stTo,
     bdFilter: s.bdFilter ? bdQFilter(s.bdFilter) : null,
     fields: (s.fields || []).map(function fb(fl) {
       return {
         bdCat: fl.bdCat || '', bdScope: fl.bdScope || 'today',
+        bdWin: !!fl.bdWin, bdFrom: fl.bdFrom, bdTo: fl.bdTo,
         stDay: fl.stDay, stFrom: fl.stFrom, stTo: fl.stTo,
         bdFilter: fl.bdFilter ? bdQFilter(fl.bdFilter) : null,
         label: fl.label || '', type: fl.type || 'text', unit: fl.unit || '',
@@ -135,6 +137,7 @@ function cqCleanField(s, isSub) {
     o.bdCat = String(s.bdCat || '');
     o.bdScope = BD_Q_SCOPES.some(c => c.v === s.bdScope) ? s.bdScope : 'today';
     if (o.bdScope === 'custom') o.bdFilter = bdQFilter(s.bdFilter);
+    if (type === 'bdprogress' && s.bdWin) Object.assign(o, bdWinSpec(s));
   }
   if (type === 'choice' || type === 'multi') {
     const options = (s.optionsText || '').split('\n').map(x => x.trim()).filter(Boolean);

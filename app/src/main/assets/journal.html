@@ -359,6 +359,12 @@
           <button class="btn btn-primary btn-sm" onclick="bdDaysChange()">Apply</button>
         </div>
         <div class="bd-chips" id="bd-f-multi" style="margin-top:8px;"></div>
+        <div class="bd-chips" id="bd-f-only" style="margin-top:8px;"></div>
+        <div id="bd-f-max-row" style="display:none;margin-top:8px;gap:8px;align-items:center;font-size:0.85rem;">
+          <span>Max</span>
+          <input type="number" id="bd-f-maxdays" min="2" step="1" inputmode="numeric" placeholder="sab" onchange="bdMaxDaysChange()" style="width:80px;font-size:0.85rem;padding:7px 10px;">
+          <span>din wale task</span>
+        </div>
 
         <div class="bd-flabel">Status</div>
         <div class="bd-chips" id="bd-f-status"></div>
@@ -395,6 +401,15 @@
     </div>
 
     <!-- Archive -->
+    <div class="bd-box collapsed" id="bd-done-box" style="margin-top:24px;">
+      <div class="bd-box-head" onclick="bdToggleUI('done')">
+        <span>✅ Completed <span class="bd-badge" id="bd-done-count"></span></span><span class="bd-chev">▾</span>
+      </div>
+      <div class="bd-box-body" style="padding-top:2px;">
+        <div id="bd-done-list"></div>
+      </div>
+    </div>
+
     <div class="bd-box collapsed" id="bd-archive-box" style="margin-top:24px;">
       <div class="bd-box-head" onclick="bdToggleUI('archive')">
         <span>📦 Archive <span class="bd-badge" id="bd-archive-count"></span></span><span class="bd-chev">▾</span>

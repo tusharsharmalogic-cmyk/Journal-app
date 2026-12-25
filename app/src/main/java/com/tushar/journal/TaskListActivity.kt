@@ -139,6 +139,12 @@ class TaskListActivity : AppCompatActivity() {
             if (cats.isNotEmpty() && item.str("categoryId") !in cats) continue
             if (pris.isNotEmpty() && item.str("priority") !in pris) continue
             if (status.isNotEmpty() && (if (done) "done" else "pending") !in status) continue
+            if (f.optBoolean("onlyMulti")) {
+                val len = if (undated) 0L else
+                    Math.round((day.parse(end)!!.time - day.parse(start)!!.time) / 86400000.0) + 1
+                val max = f.optInt("maxDays", 0)
+                if (len < 2 || (max > 0 && len > max)) continue
+            }
             if (!undated) {
                 if (noDate) continue
                 if (!done && end < today) continue // app ise archive me daalti hai
