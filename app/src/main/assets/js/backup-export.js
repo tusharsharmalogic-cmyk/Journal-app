@@ -8,8 +8,8 @@ function renderBackupList() {
   // Apply active date filter if set
   const from = document.getElementById('backup-date-from')?.value;
   const to = document.getElementById('backup-date-to')?.value;
-  if (from) entries = entries.filter(e => e.date && e.date >= from);
-  if (to) entries = entries.filter(e => e.date && e.date <= to + 'T23:59:59');
+  if (from) entries = entries.filter(e => e.date && bdLocalDate(new Date(e.date)) >= from);
+  if (to) entries = entries.filter(e => e.date && bdLocalDate(new Date(e.date)) <= to);
   if (entries.length === 0) { container.innerHTML = `<div class="empty-state"><div class="icon">💾</div><p>No entries found for selected range.</p></div>`; return; }
   container.innerHTML = '';
   entries.forEach(e => container.appendChild(makeEntryCard(e, true)));
@@ -64,8 +64,8 @@ function exportFiltered() {
   const from = document.getElementById('backup-date-from')?.value;
   const to = document.getElementById('backup-date-to')?.value;
   let entries = state.entries;
-  if (from) entries = entries.filter(e => e.date && e.date >= from);
-  if (to) entries = entries.filter(e => e.date && e.date <= to + 'T23:59:59');
+  if (from) entries = entries.filter(e => e.date && bdLocalDate(new Date(e.date)) >= from);
+  if (to) entries = entries.filter(e => e.date && bdLocalDate(new Date(e.date)) <= to);
   if (!entries.length) { showToast('⚠️ No entries in selected range!'); return; }
   const slug = 'journal_filtered_' + new Date().toISOString().slice(0,10);
   downloadFile(JSON.stringify(entries, null, 2), slug + '.json', 'application/json');
@@ -89,7 +89,7 @@ function importSettingsBackup(event) {
     try {
       const data = JSON.parse(e.target.result);
       const settings = data.settings || data;
-      if (!settings || typeof settings !== 'object') { showToast('❌ Invalid settings file!'); return; }
+      if (!settings || !['categories', 'categoryQuestions', 'customQuestions', 'moods'].some(k => k in settings)) { showToast('❌ Invalid settings file!'); return; }
       if (!confirm('Import settings? Current settings will be overwritten.')) return;
       state.settings = { ...state.settings, ...settings };
       saveState(); refreshPage();
@@ -118,7 +118,7 @@ function importCaptureBackup(event) {
       const data = JSON.parse(e.target.result);
       const items = data.items || data;
       const cats = data.categories;
-      if (!Array.isArray(items)) { showToast('❌ Invalid capture file!'); return; }
+      if (!Array.isArray(items) || items.some(i => !i || typeof i.text !== 'string' || 'cqAnswers' in i)) { showToast('❌ Invalid capture file!'); return; }
       if (!confirm(`Import ${items.length} capture items? This will replace existing items.`)) return;
       saveBDItems(items);
       if (cats && Array.isArray(cats)) saveBDCategoriesLocal(cats);
@@ -238,7 +238,11 @@ function importFile(event, fmt) {
         let imported = [];
         if (fmt === 'json') {
           const data = JSON.parse(e.target.result);
-          imported = Array.isArray(data) ? data : [data];
+          const list = Array.isArray(data) ? data : (Array.isArray(data.entries) ? data.entries : [data]);
+          // accept only journal entries (not settings or capture files)
+          imported = list.filter(x => x && x.date && !isNaN(new Date(x.date)) && ('text' in x || 'cqAnswers' in x))
+            .map(x => Object.assign({ id: genId(), title: '', text: '', mood: '', category: '', tags: [], cqAnswers: {} }, x));
+          if (!imported.length) showToast('⚠️ No journal entries in ' + file.name);
         } else {
           const text = e.target.result;
           // Split multiple entries by separator
@@ -323,7 +327,7 @@ function importFile(event, fmt) {
       if (filesProcessed === files.length) {
         // Avoid duplicates by id
         const existingIds = new Set(state.entries.map(e => e.id));
-        const newOnes = allNew.filter(e => !existingIds.has(e.id));
+        const newOnes = allNew.filter(e => !existingIds.has(e.id) && existingIds.add(e.id));
         state.entries = [...newOnes, ...state.entries];
         saveState(); refreshPage();
         showToast('✅ ' + newOnes.length + ' entr' + (newOnes.length!==1?'ies':'y') + ' import hui (' + files.length + ' file' + (files.length>1?'s':'') + ')!');

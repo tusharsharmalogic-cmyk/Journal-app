@@ -10,7 +10,7 @@ const CQ_AI_PROMPT = [
   '',
   'STRUCTURE',
   '- The JSON is an array. Each item is a question: {"text": "...", "subs": [ ... ]}. A question can also be a single question: {"text": "...", "type": "number"} (only when it has no "subs").',
-  '- "subs" = sub-questions (several answers inside one question). If "subs" exists, the question\'s own "type" is ignored.',
+  '- "subs" = sub-questions (several answers inside one question). If "subs" has at least one real sub-question, the question\'s own "type" is ignored; if "subs" holds only notes, the question keeps its own "type" and settings.',
   '- Each sub-question: {"label": "...", "type": "...", "children": [ ... ]}.',
   '- "days" (optional, on a question, sub-question, child or note) = show only on these weekdays, names from: Sun Mon Tue Wed Thu Fri Sat. Leave it out for every day. Add it only if I asked for it.',
   '',
@@ -24,6 +24,7 @@ const CQ_AI_PROMPT = [
   '- "group": several fields inside one answer: "fields": [{"label":"Subject","type":"choice","options":["A","B"]},{"label":"Hours","type":"number"}] (at least 2 fields; a field can be any type, even another group). Add "repeat": true so I can add the same set of fields again and again (rows), good for logs.',
   '- "screentime": saves my per-app phone screen time for a time window. Optional "stDay" = "today" (default) | "yesterday", "stFrom" = start hour 0-23.5 (default 0), "stTo" = end hour 0.5-24 (default 24); half hours are written as .5 (13.5 = 1:30 PM). Example for 12 AM to 12 PM: "stFrom": 0, "stTo": 12.',
   '- "bdprogress": at save time it writes a live snapshot of the tasks in my Brain Dump (Thought Capture): how many are complete (like 3/5) plus the names of done and pending tasks. Optional "bdCat" = Brain Dump category name (leave out = all categories) and "bdScope" = "today" (tasks dated for today, default) | "today_nodate" (today + tasks without a date) | "all" (all pending). Optional "bdFrom" (0-23.5) and "bdTo" (0.5-24), hours with half hours as .5: only tasks completed today inside this window count as done. The saved answer looks like: "Brain dump [Category] 3/5 complete. Done: A [due 25 Dec] {subtasks 2/4 50%}; B. Pending: C [due 22 Dec] {subtasks 1/3 33%}; D." Here "[due ...]" is that task\'s deadline (if set) and "{subtasks X/Y Z%}" is that task\'s own subtask progress (if the task has subtasks). Use it for a night review question.',
+  '- If existing questions use "bdScope": "custom" with a "bdFilter" object, or type "bdtasks", copy them exactly as they are. Do not create new ones.',
   '',
   'FOLLOW-UPS ("children") - conditional sub-questions, unlimited depth',
   'A child is shown only when its parent\'s answer matches "cond". A child can have its own "children", and so on.',
@@ -202,7 +203,7 @@ function cqImportRefreshLabel() {
 }
 
 // ---- AI JSON ko app ke format me normalise karna (AI thodi galti kare to bhi chale) ----
-const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note', 'bdprogress', 'screentime'];
+const CQ_KNOWN_TYPES = ['text', 'number', 'slider', 'choice', 'multi', 'yesno', 'group', 'note', 'bdtasks', 'bdprogress', 'screentime'];
 const CQ_TYPE_ALIAS = {
   'screen time': 'screentime', screen_time: 'screentime',
   string: 'text', textarea: 'text', paragraph: 'text', 'long text': 'text', 'short text': 'text', input: 'text',
