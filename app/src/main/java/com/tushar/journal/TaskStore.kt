@@ -56,6 +56,20 @@ object TaskStore {
         e.put("subs", subs)
     }
 
+    // My Tasks tile se badla kram
+    @Synchronized
+    fun reorder(c: Context, ids: JSONArray): Boolean {
+        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        iso.timeZone = TimeZone.getTimeZone("UTC")
+        val all = JSONObject(edits(c))
+        all.put("order", JSONObject().put("ids", ids).put("at", iso.format(Date())))
+        return prefs(c).edit().putString("edits", all.toString()).commit()
+    }
+
+    @Synchronized
+    fun reorderSubs(c: Context, id: Long, ids: JSONArray): Boolean =
+        change(c, id) { it.put("order", ids) }
+
     // {id: at} -- beech me dobara badla ho to wo rehne do
     @Synchronized
     fun removeEdits(c: Context, json: String) {

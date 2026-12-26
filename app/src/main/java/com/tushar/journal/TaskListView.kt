@@ -28,8 +28,11 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-// App ke filter wali task list (dono tiles me), naam/date/priority/subtask yahin se badlo
-class TaskListView(private val activity: AppCompatActivity) {
+// App ke filter wali task list. editable = Quick Task (edit + subtask add), warna My Tasks (reorder)
+class TaskListView(private val activity: AppCompatActivity, private val editable: Boolean) {
+
+    var reorder = false
+    var onChange: () -> Unit = {}
 
     val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     var shown = 0
@@ -52,7 +55,7 @@ class TaskListView(private val activity: AppCompatActivity) {
         for (k in listOf("text", "priority", "taskDate", "deadline")) {
             if (e.has(k)) item.put(k, e.get(k))
         }
-        val added = e.optJSONArray("subs") ?: return
+        val added = e.optJSONArray("subs") ?: JSONArray()
         val subs = item.optJSONArray("subtasks") ?: JSONArray().also { item.put("subtasks", it) }
         val have = (0 until subs.length()).map { subs.getJSONObject(it).getLong("id") }.toSet()
         for (i in 0 until added.length()) {
@@ -62,6 +65,18 @@ class TaskListView(private val activity: AppCompatActivity) {
                 item.put("done", false)
             }
         }
+        val order = e.optJSONArray("order") ?: return
+        val sorted = sortByIds((0 until subs.length()).map { subs.getJSONObject(it) }, order)
+        item.put("subtasks", JSONArray(sorted))
+    }
+
+    // ids wale aapas me us kram me, baaki apni jagah (app ke bdApplyOrder jaisa)
+    private fun sortByIds(list: List<JSONObject>, ids: JSONArray): List<JSONObject> {
+        val byId = list.associateBy { it.getLong("id") }
+        val wanted = (0 until ids.length()).map { ids.getLong(it) }.filter { it in byId }
+        val set = wanted.toSet()
+        val next = wanted.iterator()
+        return list.map { if (it.getLong("id") in set) byId.getValue(next.next()) else it }
     }
 
     // Tile ke tick task par lagao (app ke bdApplyTicks jaisa)
@@ -171,7 +186,11 @@ class TaskListView(private val activity: AppCompatActivity) {
         val edits = JSONObject(TaskStore.edits(context))
         val ticks = JSONObject(TaskStore.ticks(context))
         val allPris = QuickTasks.priorities(context)
-        for (item in items) {
+        val order = edits.optJSONObject("order")?.optJSONArray("ids")
+        val ordered = if (order == null) items else sortByIds(items, order)
+        val allIds = ordered.map { it.getLong("id") }
+        val visible = mutableListOf<Pair<JSONObject, String>>()
+        for (item in ordered) {
             val id = item.getLong("id")
             applyEdits(item, edits)
             applyTicks(item, ticks)
@@ -202,8 +221,19 @@ class TaskListView(private val activity: AppCompatActivity) {
                 if (!f.optBoolean("multi", true) && start != end && to.isNotEmpty() && end > to) continue
             }
 
-            addRow(item, id, done, dead, dot(item.str("priority"), allPris))
-            shown++
+            visible.add(item to dot(item.str("priority"), allPris))
+        }
+
+        shown = visible.size
+        val ids = visible.map { it.first.getLong("id") }
+        visible.forEachIndexed { i, (item, mark) ->
+            val id = ids[i]
+            val move: (Int) -> Unit = { step ->
+                val next = swapped(allIds, id, ids[i + step])
+                if (TaskStore.reorder(activity.applicationContext, next)) render() else failed()
+            }
+            addRow(item, id, item.optBoolean("done"), item.str("deadline"), mark,
+                arrows(i, ids.size, move))
         }
 
         if (shown == 0) {
@@ -212,6 +242,7 @@ class TaskListView(private val activity: AppCompatActivity) {
                 setPadding(0, pad, 0, pad)
             })
         }
+        onChange()
         return heading
     }
 
@@ -222,7 +253,17 @@ class TaskListView(private val activity: AppCompatActivity) {
         setOnClickListener { onClick() }
     }
 
-    private fun addRow(item: JSONObject, id: Long, done: Boolean, dead: String, dot: String) {
+    private fun swapped(all: List<Long>, a: Long, b: Long): JSONArray =
+        JSONArray(all.map { if (it == a) b else if (it == b) a else it })
+
+    // Reorder mode me upar/niche ke button
+    private fun arrows(i: Int, count: Int, move: (Int) -> Unit): List<Button> =
+        if (!reorder) emptyList() else listOf(
+            small("▲") { move(-1) }.apply { isEnabled = i > 0 },
+            small("▼") { move(1) }.apply { isEnabled = i < count - 1 })
+
+    private fun addRow(item: JSONObject, id: Long, done: Boolean, dead: String, dot: String,
+                       moves: List<Button>) {
         val check = CheckBox(activity).apply {
             text = dot + item.str("text")
             tag = Pair(dot + item.str("text"), dead)
@@ -235,11 +276,15 @@ class TaskListView(private val activity: AppCompatActivity) {
         val size = (44 * activity.resources.displayMetrics.density).toInt()
         box.addView(LinearLayout(activity).apply {
             addView(check, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(small("✎") { editDialog(item) }, LinearLayout.LayoutParams(size, size))
-            addView(small("＋") { subDialog(id) }, LinearLayout.LayoutParams(size, size))
+            if (editable) {
+                addView(small("✎") { editDialog(item) }, LinearLayout.LayoutParams(size, size))
+                addView(small("＋") { subDialog(id) }, LinearLayout.LayoutParams(size, size))
+            }
+            moves.forEach { addView(it, LinearLayout.LayoutParams(size, size)) }
         })
 
         val arr = item.optJSONArray("subtasks") ?: JSONArray()
+        val subIds = (0 until arr.length()).map { arr.getJSONObject(it).getLong("id") }
         val subChecks = (0 until arr.length()).map { n ->
             val s = arr.getJSONObject(n)
             val c = CheckBox(activity).apply {
@@ -253,7 +298,14 @@ class TaskListView(private val activity: AppCompatActivity) {
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.marginStart = pad * 2
-            box.addView(c, lp)
+            val move: (Int) -> Unit = { step ->
+                val next = swapped(subIds, subIds[n], subIds[n + step])
+                if (TaskStore.reorderSubs(activity.applicationContext, id, next)) render() else failed()
+            }
+            box.addView(LinearLayout(activity).apply {
+                addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                arrows(n, subIds.size, move).forEach { addView(it, LinearLayout.LayoutParams(size, size)) }
+            }, lp)
             s.getLong("id") to c
         }
 

@@ -3,6 +3,8 @@ package com.tushar.journal
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ArrayAdapter
@@ -52,11 +54,27 @@ class QuickAddActivity : AppCompatActivity() {
             priorities.map { it.second })
         prioritySpinner.setSelection(priorities.indexOfFirst { it.first == "medium" }.coerceAtLeast(0))
 
-        // Niche app ke filter wali list
-        val list = TaskListView(this)
-        val heading = TextView(this).apply {
-            textSize = 16f
-            setPadding(0, pad, 0, 0)
+        // Niche app ke filter wali list, collapsible bar me (default band)
+        val list = TaskListView(this, editable = true)
+        list.box.visibility = View.GONE
+        val bar = Button(this).apply { isAllCaps = false }
+        var heading = ""
+        fun label() {
+            val arrow = if (list.box.visibility == View.VISIBLE) "▾" else "▸"
+            bar.text = "$arrow $heading (${list.shown})"
+        }
+        fun refresh() {
+            heading = list.render()
+            label()
+        }
+        list.onChange = { label() }
+        bar.setOnClickListener {
+            val open = list.box.visibility != View.VISIBLE
+            list.box.visibility = if (open) View.VISIBLE else View.GONE
+            // Band se kholte waqt keyboard hata do
+            if (open) getSystemService(InputMethodManager::class.java)
+                .hideSoftInputFromWindow(input.windowToken, 0)
+            label()
         }
 
         val status = TextView(this)
@@ -70,7 +88,7 @@ class QuickAddActivity : AppCompatActivity() {
                 input.error = "Kuch likho pehle"
             } else if (QuickTasks.add(applicationContext, text, priority, category, taskDate, deadline)) {
                 count++
-                list.render()
+                refresh()
                 status.text = "✅ $count task saved"
                 input.text.clear()
                 input.requestFocus()
@@ -97,10 +115,10 @@ class QuickAddActivity : AppCompatActivity() {
             addView(dateRow("⏰ Deadline") { deadline = it })
             addView(status)
             addView(buttons)
-            addView(heading)
+            addView(bar)
             addView(list.box)
         }
-        heading.text = list.render()
+        refresh()
         setContentView(ScrollView(this).apply { addView(box) })
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         window.setSoftInputMode(

@@ -424,6 +424,14 @@ function bdReadEdits() {
 // Tile se badle naam/priority/date aur naye subtask
 function bdApplyEdits(items) {
   const edits = bdReadEdits();
+  // ids wale aapas me us kram me, baaki apni jagah
+  const sortByIds = (list, ids) => {
+    const byId = new Map(list.map(x => [x.id, x]));
+    const wanted = ids.filter(id => byId.has(id)), set = new Set(wanted);
+    let k = 0;
+    list.forEach((x, n) => { if (set.has(x.id)) list[n] = byId.get(wanted[k++]); });
+  };
+  if (edits.order) sortByIds(items, edits.order.ids);
   items.forEach(i => {
     const e = edits[i.id];
     if (!e) return;
@@ -434,6 +442,7 @@ function bdApplyEdits(items) {
       i.subtasks.push({...s});
       i.done = false; delete i.doneAt;
     });
+    if (e.order) sortByIds(i.subtasks || [], e.order);
   });
   return items;
 }
@@ -1029,7 +1038,7 @@ function bdApplyOrder(ids) {
   items.forEach((it, idx) => { if (set.has(it.id)) positions.push(idx); });
   const byId = new Map(items.map(i => [i.id, i]));
   positions.forEach((pos, k) => { items[pos] = byId.get(ids[k]); });
-  saveBDItems(items);
+  bdDropEdit('order'); saveBDItems(items);
 }
 function bdSmartSort() {
   const items = getBDItems().filter(i => !i.archived);
@@ -1117,7 +1126,7 @@ function bdApplySubOrder(id, ids) {
   const it = items.find(i => i.id === id); if (!it) return;
   const at = sid => { const k = ids.indexOf(sid); return k < 0 ? ids.length : k; };
   it.subtasks.sort((a, b) => at(a.id) - at(b.id));
-  saveBDItems(items);
+  bdDropEdit(id); saveBDItems(items);
 }
 
 // ---------- swipe right: upar wale task ka subtask banao ----------
