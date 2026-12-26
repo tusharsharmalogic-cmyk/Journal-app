@@ -69,6 +69,18 @@ class MainActivity : AppCompatActivity() {
         fun setQuickCategories(json: String) = QuickTasks.setCategories(applicationContext, json)
 
         @JavascriptInterface
+        fun setQuickPriorities(json: String) = QuickTasks.setPriorities(applicationContext, json)
+
+        @JavascriptInterface
+        fun getTaskEdits(): String = TaskStore.edits(applicationContext)
+
+        @JavascriptInterface
+        fun removeTaskEdits(json: String) = TaskStore.removeEdits(applicationContext, json)
+
+        @JavascriptInterface
+        fun dropTaskEdit(id: String) = TaskStore.dropEdit(applicationContext, id)
+
+        @JavascriptInterface
         fun setTaskSnapshot(json: String) = TaskStore.setSnapshot(applicationContext, json)
 
         @JavascriptInterface

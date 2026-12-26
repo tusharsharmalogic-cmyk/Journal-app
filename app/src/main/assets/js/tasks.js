@@ -371,6 +371,7 @@ function saveBDCategoriesLocal(cats) {
 // Quick Task popup ko app wali categories do
 function bdSendCatsToNative() {
   try { window.Android.setQuickCategories(JSON.stringify(getBDCategories())); } catch (e) {}
+  bdSendPrisToNative();
 }
 
 // ---------- priorities (custom add kar sakte ho) ----------
@@ -381,7 +382,10 @@ function getBDPriorities() {
   BD_DEFAULT_PRIS.forEach(d => { if (!list.some(p => p.id === d.id)) list.push({...d}); });
   return list;
 }
-function saveBDPrisLocal(list) { localStorage.setItem('bd_priorities', JSON.stringify(list)); }
+function saveBDPrisLocal(list) { localStorage.setItem('bd_priorities', JSON.stringify(list)); bdSendPrisToNative(); }
+function bdSendPrisToNative() {
+  try { window.Android.setQuickPriorities(JSON.stringify(getBDPriorities())); } catch (e) {}
+}
 function bdPri(id) {
   return getBDPriorities().find(p => p.id === id) || {id, label: id || '—', color: '#999'};
 }
@@ -414,7 +418,35 @@ function getBDItems() {
 function bdReadTicks() {
   try { return JSON.parse(window.Android.getTaskTicks()); } catch (e) { return {}; }
 }
+function bdReadEdits() {
+  try { return JSON.parse(window.Android.getTaskEdits()); } catch (e) { return {}; }
+}
+// Tile se badle naam/priority/date aur naye subtask
+function bdApplyEdits(items) {
+  const edits = bdReadEdits();
+  items.forEach(i => {
+    const e = edits[i.id];
+    if (!e) return;
+    ['text', 'priority', 'taskDate', 'deadline'].forEach(k => { if (k in e) i[k] = e[k]; });
+    (e.subs || []).forEach(s => {
+      i.subtasks = i.subtasks || [];
+      if (i.subtasks.some(x => x.id === s.id)) return;
+      i.subtasks.push({...s});
+      i.done = false; delete i.doneAt;
+    });
+  });
+  return items;
+}
+function bdDropEdit(id) {
+  try { window.Android.dropTaskEdit(String(id)); } catch (e) {}
+}
+// Server par save ho gaye to pending edits hata do
+function bdClearEdits(edits) {
+  const ids = Object.keys(edits);
+  if (ids.length) window.Android.removeTaskEdits(JSON.stringify(Object.fromEntries(ids.map(id => [id, edits[id].at]))));
+}
 function bdApplyTicks(items) {
+  bdApplyEdits(items);
   const ticks = bdReadTicks();
   items.forEach(i => {
     const subs = i.subtasks || [];
@@ -426,9 +458,10 @@ function bdApplyTicks(items) {
     events.forEach(({k, s}) => {
       if (s) { bdMarkSub(s, k.done, k.at, true); i.done = subs.every(x => x.done); }
       else {
-        i.done = k.done;
-        if (k.done) subs.forEach(x => bdMarkSub(x, true, k.at));
+        // tick ke baad add hue subtask adhure hi rehte hain
+        if (k.done) subs.filter(x => x.id <= Date.parse(k.at) + 1000).forEach(x => bdMarkSub(x, true, k.at));
         else if (subs.length && subs.every(x => x.done)) subs.forEach(x => bdMarkSub(x, false));
+        i.done = k.done && subs.every(x => x.done);
       }
       if (i.done) i.doneAt = k.at; else delete i.doneAt;
     });
@@ -453,12 +486,14 @@ function saveBDItems(items) {
   try { document.dispatchEvent(new Event('bd-items-changed')); } catch (e) {}
 }
 async function saveBDToFlask(items) {
+  const edits = bdReadEdits();
   try {
-    await fetch('http://localhost:5001/braindump', {
+    const res = await fetch('http://localhost:5001/braindump', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({items})
     });
+    if (res.ok) bdClearEdits(edits);
   } catch(e) { /* Flask nahi mila toh ignore */ }
 }
 // ---------- Quick Settings tile se aaye tasks ----------
@@ -493,6 +528,7 @@ function bdShowItems(items) {
 
 // Server par save confirm hone ke baad hi pending list se hatao
 async function bdPushItems(items, pending, ticks) {
+  const edits = bdReadEdits();
   try {
     const res = await fetch('http://localhost:5001/braindump', {
       method: 'POST',
@@ -500,6 +536,7 @@ async function bdPushItems(items, pending, ticks) {
       body: JSON.stringify({items})
     });
     if (res.ok && pending.length) window.Android.removeQuickTasks(JSON.stringify(pending.map(p => p.id)));
+    if (res.ok) bdClearEdits(edits);
     const ids = Object.keys(ticks);
     if (res.ok && ids.length) window.Android.removeTaskTicks(JSON.stringify(Object.fromEntries(ids.map(id => [id, ticks[id].at]))));
   } catch(e) { /* agli baar phir try hoga */ }
@@ -509,7 +546,7 @@ async function loadBDFromFlask() {
   bdSendCatsToNative();
   // Server ka wait kiye bina pehle hi dikha do
   const early = bdReadQuickTasks();
-  if (early.length || Object.keys(bdReadTicks()).length) bdShowItems(bdApplyTicks(bdMergeQuick(getBDItems(), early)));
+  if (early.length || Object.keys(bdReadTicks()).length || Object.keys(bdReadEdits()).length) bdShowItems(bdApplyTicks(bdMergeQuick(getBDItems(), early)));
   try {
     const res = await fetch('http://localhost:5001/braindump');
     if (!res.ok) return;
@@ -518,7 +555,7 @@ async function loadBDFromFlask() {
     const pending = bdReadQuickTasks();
     const fromServer = data.items && data.items.length > 0;
     const ticks = bdReadTicks();
-    if (!fromServer && !pending.length && !Object.keys(ticks).length) return;
+    if (!fromServer && !pending.length && !Object.keys(ticks).length && !Object.keys(bdReadEdits()).length) return;
     const items = bdApplyTicks(bdMergeQuick(fromServer ? data.items : getBDItems(), pending));
     bdShowItems(items);
     await bdPushItems(items, pending, ticks);
@@ -530,7 +567,7 @@ async function syncQuickTasks() {
   bdSendCatsToNative();
   const pending = bdReadQuickTasks();
   const ticks = bdReadTicks();
-  if (!pending.length && !Object.keys(ticks).length) return;
+  if (!pending.length && !Object.keys(ticks).length && !Object.keys(bdReadEdits()).length) return;
   if (!bdServerLoaded) return loadBDFromFlask();
   const items = bdApplyTicks(bdMergeQuick(getBDItems(), pending));
   bdShowItems(items);
@@ -872,7 +909,7 @@ function saveBDEdit() {
   it.priority = document.getElementById('bd-edit-priority').value;
   it.taskDate = document.getElementById('bd-edit-task-date').value || null;
   it.deadline = document.getElementById('bd-edit-deadline').value || null;
-  saveBDItems(items);
+  bdDropEdit(id); saveBDItems(items);
   closeModal('bd-edit-modal');
   renderBDList();
   showToast('✅ Task updated!');
@@ -943,7 +980,7 @@ function bdDelSub(id, sid) {
     it.done = it.subtasks.every(x => x.done);
     if (it.done) { if (!it.doneAt) it.doneAt = new Date().toISOString(); } else delete it.doneAt;
   }
-  bdDropTick(id); saveBDItems(items); renderBDList();
+  bdDropTick(id); bdDropEdit(id); saveBDItems(items); renderBDList();
 }
 
 // ---------- archive ----------

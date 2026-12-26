@@ -34,6 +34,21 @@ object QuickTasks {
         }
     }
 
+    fun setPriorities(c: Context, json: String) {
+        prefs(c).edit().putString("priorities", json).apply()
+    }
+
+    // App ki priorities (custom samet)
+    fun priorities(c: Context): List<Pair<String, String>> {
+        val saved = prefs(c).getString("priorities", null)
+            ?: return listOf("low" to "Low", "medium" to "Medium", "high" to "High")
+        val list = JSONArray(saved)
+        return (0 until list.length()).map {
+            val o = list.getJSONObject(it)
+            o.getString("id") to o.getString("label")
+        }
+    }
+
     fun lastCategory(c: Context): String = prefs(c).getString("last_cat", "kaam") ?: "kaam"
 
     @Synchronized

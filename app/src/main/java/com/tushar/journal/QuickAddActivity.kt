@@ -9,8 +9,6 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -48,27 +46,31 @@ class QuickAddActivity : AppCompatActivity() {
         val last = QuickTasks.lastCategory(applicationContext)
         spinner.setSelection(categories.indexOfFirst { it.first == last }.coerceAtLeast(0))
 
-        val priorities = listOf("low" to "Low", "medium" to "Medium", "high" to "High")
-        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        priorities.forEachIndexed { index, p ->
-            group.addView(RadioButton(this).apply {
-                id = index + 1
-                text = p.second
-            })
+        val priorities = QuickTasks.priorities(applicationContext)
+        val prioritySpinner = Spinner(this)
+        prioritySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            priorities.map { it.second })
+        prioritySpinner.setSelection(priorities.indexOfFirst { it.first == "medium" }.coerceAtLeast(0))
+
+        // Niche app ke filter wali list
+        val list = TaskListView(this)
+        val heading = TextView(this).apply {
+            textSize = 16f
+            setPadding(0, pad, 0, 0)
         }
-        group.check(2)
 
         val status = TextView(this)
 
         val save = Button(this).apply { text = "Save" }
         save.setOnClickListener {
             val text = input.text.toString().trim()
-            val priority = priorities[(group.checkedRadioButtonId - 1).coerceIn(0, 2)].first
+            val priority = priorities[prioritySpinner.selectedItemPosition.coerceAtLeast(0)].first
             val category = categories[spinner.selectedItemPosition.coerceAtLeast(0)]
             if (text.isEmpty()) {
                 input.error = "Kuch likho pehle"
             } else if (QuickTasks.add(applicationContext, text, priority, category, taskDate, deadline)) {
                 count++
+                list.render()
                 status.text = "✅ $count task saved"
                 input.text.clear()
                 input.requestFocus()
@@ -90,12 +92,15 @@ class QuickAddActivity : AppCompatActivity() {
             setPadding(pad, pad, pad, pad)
             addView(input)
             addView(spinner)
-            addView(group)
+            addView(prioritySpinner)
             addView(dateRow("📅 Task Date") { taskDate = it })
             addView(dateRow("⏰ Deadline") { deadline = it })
             addView(status)
             addView(buttons)
+            addView(heading)
+            addView(list.box)
         }
+        heading.text = list.render()
         setContentView(ScrollView(this).apply { addView(box) })
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         window.setSoftInputMode(
