@@ -3,7 +3,11 @@ name: Build APK
 on:
   push:
     branches: [ main, master, standalone-app ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -40,3 +44,11 @@ jobs:
         with:
           name: Journal-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "DayStack-$GITHUB_REF_NAME.apk"
+          gh release create "$GITHUB_REF_NAME" "DayStack-$GITHUB_REF_NAME.apk" --title "DayStack $GITHUB_REF_NAME" --generate-notes
