@@ -23,7 +23,7 @@ function _remDefaultDays(it) {
 function _remPayload(it, r) {
   const t = String(r.time || '09:00').split(':');
   return { id: _remKey(it.cat, it.q), cat: it.cat, q: it.q, hour: +t[0], minute: +t[1],
-           days: r.days || _remDefaultDays(it), title: r.title || it.cat || 'My Journal', body: r.body || it.q };
+           days: r.days || _remDefaultDays(it), title: r.title || it.cat || 'DayStack', body: r.body || it.q };
 }
 function syncReminders() {
   if (!window.Android || !window.Android.syncReminders) return;
@@ -102,7 +102,7 @@ function renderNotifSettings() {
     };
     paint();
     const title = field('Notification title', document.createElement('input'));
-    title.type = 'text'; title.value = saved.title || ''; title.placeholder = it.cat || 'My Journal';
+    title.type = 'text'; title.value = saved.title || ''; title.placeholder = it.cat || 'DayStack';
     const msg = field('Notification message', document.createElement('textarea'));
     msg.value = saved.body || ''; msg.placeholder = it.q;
     const collect = on => ({ enabled: on, time: time.value || '09:00', days: days,

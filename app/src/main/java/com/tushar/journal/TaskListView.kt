@@ -238,7 +238,7 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
 
         if (shown == 0) {
             box.addView(TextView(activity).apply {
-                text = if (raw == null) "Journal app ek baar kholo" else "Is filter me koi task nahi"
+                text = if (raw == null) "DayStack app ek baar kholo" else "Is filter me koi task nahi"
                 setPadding(0, pad, 0, pad)
             })
         }

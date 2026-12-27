@@ -53,7 +53,7 @@ function lockOpen(mode,after){
   _lk.mode=mode;
   if(after!==undefined)_lk.after=after;
   var T={
-    unlock:['🔒 Journal Locked','PIN daalo','Unlock'],
+    unlock:['🔒 DayStack Locked','PIN daalo','Unlock'],
     backup:['🔑 Backup PIN','Backup PIN daalo','Unlock'],
     reset:['🆕 Naya Main PIN','Naya PIN set karo (4-12 digit)','Next'],
     reset2:['🆕 Naya Main PIN','Wahi PIN dobara daalo','Save'],
