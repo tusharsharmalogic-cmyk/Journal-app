@@ -99,6 +99,13 @@ class MainActivity : AppCompatActivity() {
         fun removeQuickTasks(idsJson: String) = QuickTasks.remove(applicationContext, idsJson)
 
         @JavascriptInterface
+        fun getScreenBreak(): String = ScreenBreak.get(applicationContext)
+
+        @JavascriptInterface
+        fun setScreenBreak(on: Boolean, minutes: Int, message: String, reset: Int) =
+            ScreenBreak.set(applicationContext, on, minutes, message, reset)
+
+        @JavascriptInterface
         fun syncReminders(json: String) = Reminders.sync(applicationContext, json)
 
         @JavascriptInterface
@@ -294,6 +301,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        ScreenBreak.schedule(applicationContext)
         openPageIfAllowed()
         webView.evaluateJavascript("window.syncQuickTasks&&syncQuickTasks()", null)
     }

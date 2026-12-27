@@ -123,5 +123,6 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Reminders.rescheduleAll(context)
+        ScreenBreak.schedule(context)
     }
 }

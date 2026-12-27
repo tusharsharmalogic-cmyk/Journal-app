@@ -433,6 +433,27 @@
     </div>
 <script src="js/lock-settings.js"></script>
 
+    <div class="settings-section" id="sb-section">
+      <h3>⏱ Screen Break Reminder</h3>
+      <div class="setting-row">
+        <div class="setting-info"><h4>Reminder ON/OFF</h4><p id="sb-status">OFF</p></div>
+        <input type="checkbox" id="sb-toggle" style="width:auto;" onchange="sbSave()">
+      </div>
+      <div class="setting-row">
+        <div class="setting-info"><h4>Kitne minute baad</h4><p>Screen time ke minute</p></div>
+        <input type="number" id="sb-minutes" min="1" max="1440" value="20" style="width:90px;">
+      </div>
+      <div class="setting-row">
+        <div class="setting-info"><h4>Break se reset (minute)</h4><p>Screen itni der band rahe to ginti 0 se. 0 = reset nahi</p></div>
+        <input type="number" id="sb-reset" min="0" max="1440" value="5" style="width:90px;">
+      </div>
+      <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+        <div class="setting-info"><h4>Notification message</h4></div>
+        <textarea id="sb-message" rows="2" placeholder="Jaise: Eye rest karo 👀"></textarea>
+        <button class="btn btn-primary" onclick="sbSave()">💾 Save</button>
+      </div>
+    </div>
+
     <div class="settings-section">
       <h3>🎨 Appearance</h3>
       <div class="setting-row">
@@ -780,6 +801,7 @@
 <script src="js/tasks.js"></script>
 <script src="js/other-modules.js"></script>
 <script src="js/screentime.js"></script>
+<script src="js/screen-break.js"></script>
 <script src="js/app-start.js"></script>
 <script src="js/settings-collapse.js"></script>
 </body>
