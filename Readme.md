@@ -1,4 +1,6 @@
-# 📔 Journal App
+# <img src="icon.svg" width="32" alt="DayStack icon"> DayStack
+
+📥 **Download:** [Latest release](https://github.com/tusharsharmalogic-cmyk/Journal-app/releases/latest)
 
 Ek **offline-first Android journal** jo pehle Termux + Flask server par chalta tha, ab ek **single standalone APK** hai.
 Poora UI ek WebView me load hota hai (`file:///android_asset/journal.html`) aur data `/sdcard/Journal/` me JSON files ke roop me save hota hai — koi internet ya account zaroori nahi.
@@ -44,6 +46,7 @@ Poora UI ek WebView me load hota hai (`file:///android_asset/journal.html`) aur 
 - Android `UsageStatsManager` se real usage data
 - Har app ka daily total, ghante-wise bar chart
 - Bar pe tap karo → us hour ke apps
+- **Screen Break Reminder** (neeche Settings me)
 - 7-din ke blocks me JSON save (`/sdcard/Journal/screentime/`)
 - Usage access permission Settings se ek baar allow karna hota hai
 
@@ -61,6 +64,10 @@ Poora UI ek WebView me load hota hai (`file:///android_asset/journal.html`) aur 
 
 ### ⚙️ Settings
 - 🔔 Question **reminders** — AlarmManager se exact notification (boot/time change par reschedule)
+- ⏱ **Screen Break Reminder** — ON/OFF, set kiye screen-time minute ke baad apna custom message (jaise eye rest)
+  - Sirf screen on ka time gina jata hai
+  - "Break se reset": screen itne minute band rahe to ginti 0 se (default 5, `0` = reset nahi)
+  - Usage access + notification permission chahiye; battery saver notification me der kar sakta hai
 - 🔐 **App Lock** — PIN + backup PIN (forgot PIN recovery)
 - 🎨 Dark theme, answer box height, question mode
 - 💬 Custom questions per category — AI se generate/edit karne ke liye ready-made prompts copy karo, JSON paste karo
@@ -69,8 +76,8 @@ Poora UI ek WebView me load hota hai (`file:///android_asset/journal.html`) aur 
 - 🗑️ Clear all entries
 
 ### 🔔 Quick Settings Tiles
-- **Quick Task** — notification shade se seedha task add karo
-- **My Tasks** — pending tasks ki list, tick karke complete karo
+- **Quick Task** — task add karo (custom priorities samet). Niche collapsible list (default band) app ke filter ke hisaab se: ✎ se naam/priority/date/deadline badlo, ＋ se subtask add karo, tick karo
+- **My Tasks** — filter wali list, tick karke complete karo; **↕ Reorder** se task aur subtask upar-niche karo
 - App band ho to bhi SharedPreferences me pending rehte hain, app khulte hi sync
 
 ---
@@ -87,7 +94,7 @@ Poora UI ek WebView me load hota hai (`file:///android_asset/journal.html`) aur 
 │                                              │
 │  LocalServer (Kotlin)  → 127.0.0.1:5001      │
 │  Reminders / QuickTasks / TaskStore          │
-│  ScreenTime (UsageStats)                     │
+│  ScreenTime (UsageStats) / ScreenBreak       │
 └──────────────────────────────────────────────┘
                      │
                      ▼
@@ -115,19 +122,22 @@ Journal_app/
 │       │   ├── Reminders.kt            # AlarmManager + notifications
 │       │   ├── ScreenTime.kt           # UsageStatsManager wrapper
 │       │   ├── QuickTasks.kt           # QS tile pending tasks
-│       │   ├── TaskStore.kt            # task snapshot + ticks
-│       │   ├── QuickAddTile.kt / QuickAddActivity.kt
-│       │   ├── TaskListTile.kt / TaskListActivity.kt
+│       │   ├── TaskStore.kt            # task snapshot + ticks/edits
+│       │   ├── ScreenBreak.kt          # screen break reminder
+│       │   ├── QuickAddTile.kt         # dono QS tiles
+│       │   ├── QuickAddActivity.kt     # Quick Task popup
+│       │   ├── TaskListActivity.kt     # My Tasks popup
+│       │   └── TaskListView.kt         # dono popup ki task list
 │       ├── assets/
 │       │   ├── journal.html            # single-page UI
 │       │   ├── css/                    # 12 stylesheets
 │       │   └── js/                     # 30+ modules
 │       └── res/                        # icons, themes
-├── .github/workflows/build.yml         # CI: debug APK build
+├── .github/workflows/build.yml         # CI: APK build + release
 ├── build.gradle                        # root gradle (AGP + Kotlin plugins)
 ├── settings.gradle
-├── gradle.properties
-└── gh.py                               # chhota git helper script
+├── icon.svg                            # app icon (SVG)
+└── gradle.properties
 ```
 
 ### JS modules (assets/js)
@@ -145,6 +155,7 @@ Journal_app/
 | `question-*.js`, `answer-widgets.js` | Custom questions: builder, form, session, import, editor |
 | `clock-mood.js`, `categories.js`, `favourites.js` | Misc UI pieces |
 | `screentime.js` | Screen Time page |
+| `screen-break.js` | Screen Break Reminder settings |
 | `other-modules.js` | Custom HTML module manager |
 | `backup-export.js`, `rclone.js`, `drive-upload.js` | Backup / Drive hooks |
 | `lock.js`, `lock-settings.js` | App Lock (PIN) |
@@ -184,6 +195,18 @@ Repo secrets me add karo:
 
 Build ke baad **Artifacts** me `Journal-debug-apk` milega.
 
+### Release
+
+`v` se shuru hone wala tag push karne par APK apne aap **Releases** me `DayStack-<tag>.apk` naam se aa jaati hai.
+
+1. `app/build.gradle` me `versionCode` aur `versionName` badhao, commit aur push karo.
+2. Tag push karo:
+
+```bash
+git tag v2.1
+git push origin v2.1
+```
+
 ### Local (Termux / Linux)
 
 ```bash
@@ -205,10 +228,10 @@ Zaroorat: JDK 17, Android SDK (platform 34, build-tools), Gradle 8.5+.
 |---|---|
 | `MANAGE_EXTERNAL_STORAGE` | `/sdcard/Journal/` me files padhna/likhna (API 30+) |
 | `WRITE_EXTERNAL_STORAGE` (≤ API 29) | wahi kaam purane Android par |
-| `POST_NOTIFICATIONS` | Reminder notifications (API 33+) |
-| `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` | Reminder exact time par |
+| `POST_NOTIFICATIONS` | Reminder + screen break notifications (API 33+) |
+| `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` | Reminder / screen break exact time par |
 | `RECEIVE_BOOT_COMPLETED` | Reboot ke baad reminders reschedule |
-| `PACKAGE_USAGE_STATS` | Screen Time (Settings me manually allow karna hota hai) |
+| `PACKAGE_USAGE_STATS` | Screen Time + Screen Break (Settings me manually allow karna hota hai) |
 | `QUERY_ALL_PACKAGES` | Usage data me app ka naam dikhane ke liye |
 | `INTERNET` | localhost server + fonts/CDN |
 
@@ -232,7 +255,7 @@ Pehli baar app kholne par storage permission maangi jaati hai — ye skip nahi h
 - Naya API route chahiye to `LocalServer.kt` ke `route()` me add karo, phir `server-api.js` se call karo.
 - Sabhi writes atomic hain (`.tmp` + rename) — crash-safe.
 - Local server sirf `127.0.0.1` pe bind karta hai aur `Origin` header check karta hai, taaki bahar ki websites data na padh sakein.
-- `gh.py` — chhota git helper (pull/push/status) jo pehle Termux workflow me use hota tha.
+- App ka naam DayStack hai, par package name (`com.tushar.journal`) aur data folder (`/sdcard/Journal/`) purane hi hain, taaki update par data bana rahe.
 
 ---
 
