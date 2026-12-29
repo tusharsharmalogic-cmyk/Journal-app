@@ -288,6 +288,7 @@ function bdQuestionData(spec) {
       subtasks: (i.subtasks || []).map(s => Object.assign({}, s, {done: bdDoneInWin(s, spec), other: !!s.done && !bdDoneInWin(s, spec)}))}) : i)
     .sort((a, b) => (!!a.done - !!b.done) || (bdPriRank(a.priority) - bdPriRank(b.priority)))
     .map(i => ({
+      id: i.id,
       other: !!i.other,
       text: String(i.text || '').replace(/\s+/g, ' ').trim(),
       done: !!i.done,
@@ -296,6 +297,7 @@ function bdQuestionData(spec) {
       category: i.categoryLabel || '',
       priority: (getBDPriorities().find(p => p.id === i.priority) || {label: i.priority || ''}).label,
       subtasks: (i.subtasks || []).map(s => ({
+        id: s.id,
         text: String(s.text || '').replace(/\s+/g, ' ').trim(),
         done: !!s.done,
         other: !!s.other

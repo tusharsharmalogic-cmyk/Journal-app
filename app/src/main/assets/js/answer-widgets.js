@@ -26,6 +26,11 @@ function buildQField(spec, opts) {
     const title = document.createElement('span');
     title.style.cssText = 'font-size:0.8rem;font-weight:700;color:var(--accent);';
     const body = document.createElement('div');
+    const tap = function (el, fn) {
+      el.style.cursor = 'pointer';
+      el.setAttribute('role', 'checkbox');
+      el.addEventListener('click', function () { fn(); paint(); onChange(); });
+    };
     const paint = function () {
       const d = bdQuestionData(spec);
       title.textContent = (isProg ? '✅ ' : '🧠 ') + d.label + ' · ' + d.scopeLabel;
@@ -57,6 +62,8 @@ function buildQField(spec, opts) {
           row.style.cssText = 'font-size:0.88rem;line-height:1.5;word-break:break-word;' +
             (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
           row.textContent = (t.done ? '☑ ' : '☐ ') + t.text + (t.other ? ' (dusre time done)' : '');
+          row.setAttribute('aria-checked', t.done);
+          tap(row, () => toggleBDItem(t.id));
           card.appendChild(row);
           if (t.deadline) {
             const dl = document.createElement('div');
@@ -83,7 +90,10 @@ function buildQField(spec, opts) {
             subs.forEach(s => {
               const srow = document.createElement('div');
               srow.style.cssText = (s.done ? 'text-decoration:line-through;color:var(--text2);' : '');
-              srow.textContent = (s.done ? '✓ ' : '○ ') + s.text + (s.other ? ' (dusre time done)' : '');
+              srow.textContent = (s.done ? '☑ ' : '☐ ') + s.text + (s.other ? ' (dusre time done)' : '');
+              srow.style.padding = '5px 0 5px 12px';
+              srow.setAttribute('aria-checked', s.done);
+              tap(srow, () => bdToggleSub(t.id, s.id));
               sList.appendChild(srow);
             });
             card.appendChild(sList);
@@ -94,7 +104,18 @@ function buildQField(spec, opts) {
           row.style.cssText = 'font-size:0.88rem;line-height:1.5;padding:2px 0;word-break:break-word;' +
             (t.done ? 'text-decoration:line-through;color:var(--text2);' : '');
           row.textContent = (t.done ? '☑ ' : '☐ ') + t.text;
+          row.setAttribute('aria-checked', t.done);
+          tap(row, () => toggleBDItem(t.id));
           body.appendChild(row);
+          (t.subtasks || []).forEach(s => {
+            const srow = document.createElement('div');
+            srow.style.cssText = 'font-size:0.8rem;line-height:1.4;padding:5px 0 5px 22px;word-break:break-word;' +
+              (s.done ? 'text-decoration:line-through;color:var(--text2);' : '');
+            srow.textContent = (s.done ? '☑ ' : '☐ ') + s.text;
+            srow.setAttribute('aria-checked', s.done);
+            tap(srow, () => bdToggleSub(t.id, s.id));
+            body.appendChild(srow);
+          });
         }
       });
     };
