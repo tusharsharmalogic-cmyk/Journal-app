@@ -495,6 +495,8 @@ function saveBDItems(items) {
   try { document.dispatchEvent(new Event('bd-items-changed')); } catch (e) {}
 }
 async function saveBDToFlask(items) {
+  // load/sync ke beech purana data server par mat bhejo, wo khud aakhir me save karta hai
+  if (bdSyncing) { bdQueueTail.then(() => saveBDToFlask(getBDItems())); return; }
   const edits = bdReadEdits();
   try {
     const res = await fetch('http://localhost:5001/braindump', {
@@ -502,11 +504,24 @@ async function saveBDToFlask(items) {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({items})
     });
-    if (res.ok) bdClearEdits(edits);
+    if (res.ok && bdServerLoaded) bdClearEdits(edits);
   } catch(e) { /* Flask nahi mila toh ignore */ }
 }
 // ---------- Quick Settings tile se aaye tasks ----------
 let bdServerLoaded = false;
+let bdSyncing = false;
+let bdQueueTail = Promise.resolve();
+
+// load aur sync ek ke baad ek chalein, saath me nahi
+function bdQueue(job) {
+  bdQueueTail = bdQueueTail.then(async () => {
+    bdSyncing = true;
+    try { await job(); } finally { bdSyncing = false; }
+  }).catch(e => console.error(e));
+  return bdQueueTail;
+}
+function loadBDFromFlask() { return bdQueue(bdDoLoad); }
+function syncQuickTasks() { return bdQueue(bdDoSync); }
 
 function bdReadQuickTasks() {
   try { return JSON.parse(window.Android.getQuickTasks()); } catch (e) { return []; }
@@ -551,7 +566,7 @@ async function bdPushItems(items, pending, ticks) {
   } catch(e) { /* agli baar phir try hoga */ }
 }
 
-async function loadBDFromFlask() {
+async function bdDoLoad() {
   bdSendCatsToNative();
   // Server ka wait kiye bina pehle hi dikha do
   const early = bdReadQuickTasks();
@@ -567,20 +582,20 @@ async function loadBDFromFlask() {
     if (!fromServer && !pending.length && !Object.keys(ticks).length && !Object.keys(bdReadEdits()).length) return;
     const items = bdApplyTicks(bdMergeQuick(fromServer ? data.items : getBDItems(), pending));
     bdShowItems(items);
-    await bdPushItems(items, pending, ticks);
+    await bdPushItems(getBDItems(), pending, ticks);
   } catch(e) { /* offline mode */ }
 }
 
 // App wapas saamne aaye to (band kiye bina) naye quick tasks le aao
-async function syncQuickTasks() {
+async function bdDoSync() {
   bdSendCatsToNative();
   const pending = bdReadQuickTasks();
   const ticks = bdReadTicks();
   if (!pending.length && !Object.keys(ticks).length && !Object.keys(bdReadEdits()).length) return;
-  if (!bdServerLoaded) return loadBDFromFlask();
+  if (!bdServerLoaded) return bdDoLoad();
   const items = bdApplyTicks(bdMergeQuick(getBDItems(), pending));
   bdShowItems(items);
-  await bdPushItems(items, pending, ticks);
+  await bdPushItems(getBDItems(), pending, ticks);
 }
 async function saveBDCategoriesToFlask(cats) {
   try {
