@@ -87,7 +87,9 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         val events = mutableListOf<Pair<JSONObject, JSONObject?>>()
         ticks.optJSONObject("$id")?.let { events.add(it to null) }
         for (s in subs) ticks.optJSONObject("$id:${s.getLong("id")}")?.let { events.add(it to s) }
+        val after = item.str("after")
         for ((tick, s) in events.sortedBy { it.first.getString("at") }) {
+            if (after.isNotEmpty() && day.format(stamp.parse(tick.getString("at"))!!) <= after) continue
             val done = tick.getBoolean("done")
             if (s != null) {
                 s.put("done", done)
@@ -106,20 +108,22 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
     private fun strike(check: CheckBox, on: Boolean) {
         check.paintFlags = if (on) check.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
         else check.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
-        // tag = (title, deadline): sirf main task par set hota hai
-        val (title, dead) = check.tag as? Pair<*, *> ?: return
-        check.text = withDaysLeft(title as String, dead as String, on)
+        // tag = (title, deadline, exclude din): sirf main task par set hota hai
+        val (title, dead, skip) = check.tag as? Triple<*, *, *> ?: return
+        @Suppress("UNCHECKED_CAST")
+        check.text = withDaysLeft(title as String, dead as String, on, skip as Set<String>)
     }
 
     // App jaisa badge: "Due Today" / "3d left" (done task par nahi)
-    private fun withDaysLeft(title: String, dead: String, done: Boolean): CharSequence {
+    private fun withDaysLeft(title: String, dead: String, done: Boolean, skip: Set<String>): CharSequence {
         if (done || dead.isEmpty()) return title
         val today = day.format(Date())
         if (dead < today) return title
         val left = runCatching {
             Math.round((day.parse(dead)!!.time - day.parse(today)!!.time) / 86400000.0)
         }.getOrNull() ?: return title
-        val badge = if (left == 0L) "⚠️ Due Today" else "⏰ ${left}d left"
+        val free = left - skip.count { it > today && it <= dead }
+        val badge = if (left == 0L) "⚠️ Due Today" else "⏰ ${free}d left"
         val out = SpannableString("$title  $badge")
         val color = Color.parseColor(if (left == 0L) "#F39C12" else "#27AE60")
         val from = title.length + 2
@@ -140,6 +144,88 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         }
     }
 
+    private fun dates(o: JSONObject, k: String): Set<String> = o.optJSONArray(k).strings().toSet()
+
+    private fun shift(date: String, n: Int): String = Calendar.getInstance().let {
+        it.time = day.parse(date)!!
+        it.add(Calendar.DATE, n)
+        day.format(it.time)
+    }
+
+    private fun daysBetween(a: String, b: String): Int =
+        Math.round((day.parse(b)!!.time - day.parse(a)!!.time) / 86400000.0).toInt()
+
+    // Din beet gaya to repeat task ki agli baari (app ke bdRollRepeat jaisa)
+    private fun rollRepeat(item: JSONObject) {
+        val rep = item.optJSONObject("repeat") ?: return
+        val date = item.str("taskDate")
+        val dead = item.str("deadline")
+        val a = date.ifEmpty { dead }
+        val b = dead.ifEmpty { date }
+        if (a.isEmpty()) return
+        val start = minOf(a, b)
+        val end = maxOf(a, b)
+        val today = day.format(Date())
+        if (end >= today) return
+        val week = rep.optJSONArray("days").strings()
+        val every = maxOf(1, rep.optInt("n", 1))
+        val skip = dates(item, "excluded")
+        var next = today
+        for (n in 0 until 4000) {
+            val ok = if (rep.optString("type") == "weekly") {
+                val cal = Calendar.getInstance().apply { time = day.parse(next)!! }
+                "${cal.get(Calendar.DAY_OF_WEEK) - 1}" in week
+            } else daysBetween(start, next) % every == 0
+            if (ok && next !in skip) {
+                item.put("after", end)
+                item.put("taskDate", next)
+                item.put("deadline", if (dead.isEmpty()) JSONObject.NULL else shift(next, daysBetween(start, end)))
+                item.put("done", false)
+                val subs = item.optJSONArray("subtasks") ?: return
+                for (i in 0 until subs.length()) subs.getJSONObject(i).put("done", false)
+                return
+            }
+            next = shift(next, 1)
+        }
+    }
+
+    // range me koi aisa din hai jo exclude nahi hua?
+    private fun activeIn(item: JSONObject, start: String, end: String, from: String, to: String): Boolean {
+        val skip = dates(item, "excluded")
+        if (skip.isEmpty()) return true
+        var d = if (from > start) from else start
+        val last = if (to.isNotEmpty() && to < end) to else end
+        while (d <= last) {
+            if (d !in skip) return true
+            d = shift(d, 1)
+        }
+        return false
+    }
+
+    // App me banaye filters me se jo aaj My Tasks tile me dikhne hain
+    fun choices(): List<JSONObject> {
+        val saved = JSONObject(TaskStore.snapshot(activity.applicationContext) ?: "{}")
+            .optJSONArray("saved") ?: return emptyList()
+        val weekday = "${Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1}"
+        return (0 until saved.length()).map { saved.getJSONObject(it) }
+            .filter { it.optBoolean("tile") && weekday in it.optJSONArray("days").strings() }
+    }
+
+    // Saved filter ko main filter wale roop me badlo
+    private fun tileFilter(): JSONObject? {
+        if (editable) return null
+        val id = TaskStore.tileFilter(activity.applicationContext)
+        val chosen = choices().firstOrNull { it.optString("id") == id } ?: return null
+        val f = JSONObject(chosen.getJSONObject("filter").toString())
+        when (f.optString("mode")) {
+            "today" -> f.put("autoToday", true)
+            "days" -> f.put("autoToday", false).put("span", "days")
+            "all" -> f.put("autoToday", false).put("from", "").put("to", "")
+            else -> f.put("autoToday", false)
+        }
+        return f.put("name", chosen.optString("name"))
+    }
+
     // Filter ke hisaab se list banao; return = filter ka naam
     fun render(): String {
         box.removeAllViews()
@@ -147,7 +233,7 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         val context = activity.applicationContext
         val raw = TaskStore.snapshot(context)
         val snap = JSONObject(raw ?: "{}")
-        val f = snap.optJSONObject("filter") ?: JSONObject()
+        val f = tileFilter() ?: snap.optJSONObject("filter") ?: JSONObject()
         val cats = f.optJSONArray("cats").strings()
         val pris = f.optJSONArray("pris").strings()
         val status = f.optJSONArray("status").strings()
@@ -163,7 +249,7 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
             from = today
             to = day.format(Calendar.getInstance().apply { add(Calendar.DATE, n - 1) }.time)
         }
-        val heading = "Tasks · " + when {
+        val heading = f.str("name").ifEmpty { "Tasks" } + " · " + when {
             noDate -> "No date"
             from.isEmpty() && to.isEmpty() -> "All dates"
             f.str("span") == "days" -> "Next ${f.optInt("days", 1)} days"
@@ -193,6 +279,7 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         for (item in ordered) {
             val id = item.getLong("id")
             applyEdits(item, edits)
+            rollRepeat(item)
             applyTicks(item, ticks)
             val done = item.optBoolean("done")
             val date = item.str("taskDate")
@@ -213,8 +300,10 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
                 val min = f.optInt("minDays", 0)
                 if (len < 2 || (min > 0 && len < min) || (max > 0 && len > max)) continue
             }
+            if (undated && !noDate && !f.optBoolean("undated", true)) continue
             if (!undated) {
                 if (noDate) continue
+                if (!activeIn(item, start, end, from, to)) continue
                 if (!done && end < today) continue // app ise archive me daalti hai
                 if (from.isNotEmpty() && end < from) continue
                 if (to.isNotEmpty() && start > to) continue
@@ -266,7 +355,7 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
                        moves: List<Button>) {
         val check = CheckBox(activity).apply {
             text = dot + item.str("text")
-            tag = Pair(dot + item.str("text"), dead)
+            tag = Triple(dot + item.str("text"), dead, dates(item, "excluded"))
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             isChecked = done

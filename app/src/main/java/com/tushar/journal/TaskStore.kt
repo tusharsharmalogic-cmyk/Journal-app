@@ -16,6 +16,13 @@ object TaskStore {
         prefs(c).edit().putString("snapshot", json).apply()
     }
 
+    // My Tasks tile me chuna hua filter ("" = main filter)
+    fun tileFilter(c: Context): String = prefs(c).getString("tile_filter", "") ?: ""
+
+    fun setTileFilter(c: Context, id: String) {
+        prefs(c).edit().putString("tile_filter", id).apply()
+    }
+
     fun snapshot(c: Context): String? = prefs(c).getString("snapshot", null)
 
     @Synchronized
