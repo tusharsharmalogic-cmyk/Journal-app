@@ -3,6 +3,7 @@ package com.tushar.journal
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Spinner
@@ -14,10 +15,11 @@ import androidx.appcompat.app.AppCompatActivity
 class TaskListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
         val pad = (16 * resources.displayMetrics.density).toInt()
         val list = TaskListView(this, editable = false)
-        title = list.render()
+        list.render()
 
         // App me banaye filters ka drop-down; chuna hua agli baar bhi rahega
         val choices = list.choices()
@@ -32,7 +34,7 @@ class TaskListActivity : AppCompatActivity() {
                 if (position == picked) return
                 picked = position
                 TaskStore.setTileFilter(applicationContext, ids[position])
-                title = list.render()
+                list.render()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -55,7 +57,7 @@ class TaskListActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            if (choices.isNotEmpty()) addView(spinner)
+            addView(spinner)
             addView(ScrollView(context).apply { addView(list.box) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(buttons)

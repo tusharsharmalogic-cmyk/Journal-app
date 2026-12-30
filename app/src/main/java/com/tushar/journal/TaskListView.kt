@@ -174,7 +174,6 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
 
     // Saved filter ko main filter wale roop me badlo
     private fun tileFilter(): JSONObject? {
-        if (editable) return null
         val id = TaskStore.tileFilter(activity.applicationContext)
         val chosen = choices().firstOrNull { it.optString("id") == id } ?: return null
         val f = JSONObject(chosen.getJSONObject("filter").toString())
@@ -265,7 +264,6 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
             if (!undated) {
                 if (noDate) continue
                 if (!activeIn(item, start, end, from, to)) continue
-                if (!done && end < today) continue // app ise archive me daalti hai
                 if (from.isNotEmpty() && end < from) continue
                 if (to.isNotEmpty() && start > to) continue
                 if (!f.optBoolean("multi", true) && start != end && to.isNotEmpty() && end > to) continue

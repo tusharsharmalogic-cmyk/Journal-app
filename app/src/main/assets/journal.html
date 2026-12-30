@@ -202,21 +202,13 @@
       </div>
     </div>
 
+    <select id="bd-view" onchange="bdSetView(this.value)" style="width:100%;margin-bottom:10px;"></select>
+
     <!-- Stats bar -->
     <div id="bd-stats" style="font-size:0.8rem;color:var(--text2);margin-bottom:14px;font-family:var(--font-mono);"></div>
 
     <!-- Task list (dated) -->
     <div id="bd-list"></div>
-
-    <!-- No date section -->
-    <div class="bd-box" id="bd-nodate-box" style="display:none;margin-top:18px;">
-      <div class="bd-box-head" onclick="bdToggleUI('nodate')">
-        <span>📌 No Date Tasks <span class="bd-badge" id="bd-nodate-count"></span></span><span class="bd-chev">▾</span>
-      </div>
-      <div class="bd-box-body" style="padding-top:2px;">
-        <div id="bd-nodate-list"></div>
-      </div>
-    </div>
 
     <!-- ===== Add Task (collapsible) ===== -->
     <div class="bd-box" id="bd-add-box">
@@ -265,39 +257,10 @@
           <button class="btn btn-outline btn-sm" type="button" onclick="bdNewFilter()">＋ Naya filter</button>
           <div id="bd-saved-list"></div>
         </div>
-        <div class="bd-flabel" style="margin-top:0;">📅 Date Range (task ya deadline range me aaye to dikhega)</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <div><label class="form-label">From</label><input type="date" id="bd-f-from" onchange="bdFilterDateChange()" style="font-size:0.85rem;"></div>
-          <div><label class="form-label">To</label><input type="date" id="bd-f-to" onchange="bdFilterDateChange()" style="font-size:0.85rem;"></div>
-        </div>
-        <div class="bd-chips" style="margin-top:8px;">
-          <span class="bd-chip" onclick="bdQuickDate('today')">📅 Today</span>
-          <span class="bd-chip" onclick="bdQuickDate('week')">🗓 Next 7 days</span>
-          <span class="bd-chip" onclick="bdQuickDate('all')">♾ All dates</span>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:8px;align-items:center;font-size:0.85rem;">
-          <span>🔢 Next</span>
-          <input type="number" id="bd-f-days" min="1" step="1" inputmode="numeric" placeholder="3" onchange="bdDaysChange()" style="width:80px;font-size:0.85rem;padding:7px 10px;">
-          <span>days (aaj samet)</span>
-          <button class="btn btn-primary btn-sm" onclick="bdDaysChange()">Apply</button>
-        </div>
-        <div class="bd-chips" id="bd-f-multi" style="margin-top:8px;"></div>
-        <div class="bd-chips" id="bd-f-only" style="margin-top:8px;"></div>
-        <div id="bd-f-max-row" style="display:none;margin-top:8px;gap:8px;align-items:center;font-size:0.85rem;">
-          <span>Min</span>
-          <input type="number" id="bd-f-mindays" min="2" step="1" inputmode="numeric" placeholder="-" onchange="bdDaysLimitChange('minDays', this)" style="width:70px;font-size:0.85rem;padding:7px 10px;">
-          <span>Max</span>
-          <input type="number" id="bd-f-maxdays" min="2" step="1" inputmode="numeric" placeholder="-" onchange="bdDaysLimitChange('maxDays', this)" style="width:70px;font-size:0.85rem;padding:7px 10px;">
-          <span>din</span>
-        </div>
-
-        <div class="bd-flabel">Status</div>
-        <div class="bd-chips" id="bd-f-status"></div>
-
-        <div class="bd-flabel">Category (multiple select)</div>
-        <div class="bd-chips" id="bd-f-cats"></div>
-
-        <div class="bd-flabel">Priority (multiple select)</div>
+        <div class="bd-flabel">⚙️ Main filter</div>
+        <div id="bd-main-info" style="font-size:.8rem;color:var(--text2);margin-bottom:8px;"></div>
+        <button class="btn btn-primary btn-sm" type="button" onclick="bdEditMain()">🔍 Main filter badlo</button>
+        <div class="bd-flabel">Apni priority</div>
         <div class="bd-chips" id="bd-f-pris"></div>
         <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
           <input type="text" id="bd-new-pri" placeholder="Nayi priority (e.g. Urgent)" style="flex:1;font-size:0.82rem;padding:7px 10px;">
@@ -305,23 +268,10 @@
           <button class="btn btn-primary btn-sm" onclick="bdAddPriority()">+ Add</button>
         </div>
 
-        <div class="bd-flabel">Undated</div>
-        <div class="bd-chips" id="bd-f-nodate"></div>
-
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;">
           <button class="btn btn-ghost btn-sm" onclick="bdClearFilters()">✕ Clear Filters</button>
           <button class="btn btn-ghost btn-sm" onclick="bdSmartSort()">✨ Smart Sort</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Breakdown -->
-    <div class="bd-box" id="bd-analysis-box">
-      <div class="bd-box-head" onclick="bdToggleUI('analysis')">
-        <span id="bd-analysis-title">📊 Completion Breakdown</span><span class="bd-chev">▾</span>
-      </div>
-      <div class="bd-box-body">
-        <div id="bd-analysis-content"></div>
       </div>
     </div>
 

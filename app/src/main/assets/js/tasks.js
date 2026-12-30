@@ -622,7 +622,7 @@ async function loadBDCategoriesFromFlask() {
 }
 
 // ---------- collapsible UI state (saved) ----------
-const BD_UI_DEFAULT = {add:false, filter:false, nodate:true, analysis:true, archive:false, done:false};
+const BD_UI_DEFAULT = {add:false, filter:false, archive:false, done:false};
 function bdGetUI() {
   try { return Object.assign({}, BD_UI_DEFAULT, JSON.parse(localStorage.getItem('bd_ui') || '{}')); }
   catch { return Object.assign({}, BD_UI_DEFAULT); }
@@ -634,7 +634,7 @@ function bdToggleUI(k) {
 }
 function bdApplyUI() {
   const u = bdGetUI();
-  [['add','bd-add-box'],['filter','bd-filter-box'],['nodate','bd-nodate-box'],['archive','bd-archive-box'],['analysis','bd-analysis-box'],['done','bd-done-box']].forEach(([k, id]) => {
+  [['add','bd-add-box'],['filter','bd-filter-box'],['archive','bd-archive-box'],['done','bd-done-box']].forEach(([k, id]) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('collapsed', !u[k]);
   });
@@ -782,58 +782,39 @@ function bdMatchStatus(i, f = bdF) {
   if (!f.status.length) return true;
   return f.status.includes(i.done ? 'done' : 'pending');
 }
-function bdMatchesCurrent(i) {
-  if (!bdMatchBase(i) || !bdMatchStatus(i)) return false;
-  if (bdIsUndated(i)) return true; // no-date section me hamesha niche dikhta hai
-  return !bdF.noDate && bdMatchDate(i);
-}
+function bdMatchesCurrent(i) { return bdInFilter(i, bdView()); }
 
-function bdToggleF(kind, val) {
-  const arr = bdF[kind];
-  const idx = arr.indexOf(val);
-  if (idx >= 0) arr.splice(idx, 1); else arr.push(val);
-  renderBDList();
+// main filter <-> custom filter wala roop (dono me same options)
+function bdMainSpec() {
+  const days = bdF.span === 'week' || bdF.span === 'days';
+  return bdQFilter(Object.assign({}, bdF, {
+    mode: bdF.autoToday ? 'today' : days ? 'days' : (bdF.from || bdF.to) ? 'range' : 'all',
+    days: bdF.span === 'week' ? 7 : bdF.days, undated: bdF.undated !== false}));
 }
-function bdToggleMulti() { bdF.multi = bdF.multi === false; renderBDList(); }
-function bdToggleOnlyMulti() { bdF.onlyMulti = !bdF.onlyMulti; renderBDList(); }
-function bdDaysLimitChange(key, el) {
-  const n = parseInt(el.value, 10);
-  bdF[key] = n >= 1 ? n : '';
-  renderBDList();
+function bdEditMain() {
+  const spec = {bdFilter: bdMainSpec()};
+  bdOpenQFilter(spec, () => {
+    const s = spec.bdFilter;
+    Object.assign(bdF, s, {autoToday: s.mode === 'today', span: s.mode === 'days' ? 'days' : ''});
+    if (s.mode === 'all') bdF.from = bdF.to = '';
+    localStorage.setItem('bd_view', '');
+    renderBDList();
+  });
 }
-function bdToggleNoDate() { bdF.noDate = !bdF.noDate; renderBDList(); }
-function bdFilterDateChange() {
-  bdF.from = document.getElementById('bd-f-from').value;
-  bdF.to = document.getElementById('bd-f-to').value;
-  if (bdF.from && bdF.to && bdF.from > bdF.to) bdF.to = bdF.from;
-  bdF.autoToday = false;
-  bdF.span = '';
-  renderBDList();
-}
-function bdQuickDate(k) {
-  const t = bdLocalDate();
-  bdF.span = k === 'week' ? 'week' : '';
-  if (k === 'today') { bdF.from = bdF.to = t; bdF.autoToday = true; }
-  else if (k === 'week') { bdF.from = t; bdF.to = bdAddDays(t, 6); bdF.autoToday = false; }
-  else { bdF.from = ''; bdF.to = ''; bdF.autoToday = false; }
-  bdF.noDate = false;
-  renderBDList();
-}
-// Custom "next N days": aaj samet N din (3 = aaj + agle 2)
-function bdDaysChange() {
-  const n = Math.min(parseInt(document.getElementById('bd-f-days').value, 10), 3650);
-  if (!(n >= 1)) return;
-  const t = bdLocalDate();
-  bdF.span = 'days'; bdF.days = n;
-  bdF.from = t; bdF.to = bdAddDays(t, n - 1);
-  bdF.autoToday = false; bdF.noDate = false;
-  renderBDList();
+// upar ke drop-down se chuna hua filter ('' = main)
+function bdViewSaved() { return bdSavedFilters().find(x => x.id === localStorage.getItem('bd_view')); }
+function bdView() { const x = bdViewSaved(); return x ? bdQResolve({bdFilter: x.filter}) : bdF; }
+function bdSetView(id) { localStorage.setItem('bd_view', id); renderBDList(); }
+function bdInFilter(i, f) {
+  if (!bdMatchBase(i, f) || !bdMatchStatus(i, f)) return false;
+  if (bdIsUndated(i)) return !!f.noDate || f.undated !== false;
+  return !f.noDate && bdMatchDate(i, f);
 }
 function bdClearFilters() {
-  bdF.cats = []; bdF.pris = []; bdF.status = []; bdF.noDate = false;
-  bdF.from = ''; bdF.to = ''; bdF.autoToday = false; bdF.span = ''; bdF.multi = true; bdF.onlyMulti = false; bdF.maxDays = ''; bdF.minDays = '';
+  Object.assign(bdF, bdQFilter({mode: 'all', undated: true}), {autoToday: false, span: ''});
+  localStorage.setItem('bd_view', '');
   renderBDList();
-  showToast('🧹 Filters clear — saare dated tasks dikh rahe hain');
+  showToast('🧹 Filters clear — saare tasks dikh rahe hain');
 }
 function bdRangeLabel() {
   const t = bdLocalDate();
@@ -844,40 +825,20 @@ function bdRangeLabel() {
 }
 
 function renderBDFilterUI() {
-  const fromEl = document.getElementById('bd-f-from'), toEl = document.getElementById('bd-f-to');
-  if (fromEl) { fromEl.value = bdF.from; fromEl.disabled = bdF.noDate; }
-  if (toEl) { toEl.value = bdF.to; toEl.disabled = bdF.noDate; }
-  const daysEl = document.getElementById('bd-f-days');
-  if (daysEl) daysEl.value = bdF.span === 'days' ? bdF.days : '';
-  const chip = (on, label, click, extra) => `<span class="bd-chip ${on ? 'on' : ''}" onclick="${click}">${label}${extra || ''}</span>`;
-  const st = document.getElementById('bd-f-status');
-  if (st) st.innerHTML = chip(bdF.status.includes('pending'), '⏳ Pending', "bdToggleF('status','pending')") + chip(bdF.status.includes('done'), '✅ Done', "bdToggleF('status','done')");
-  const cs = document.getElementById('bd-f-cats');
-  if (cs) {
-    const cats = getBDCategories();
-    cs.innerHTML = cats.length ? cats.map(c => chip(bdF.cats.includes(c.id), bdEsc(c.label), `bdToggleF('cats','${c.id}')`)).join('') : '<span style="font-size:0.8rem;color:var(--text2);">Koi category nahi</span>';
+  const view = document.getElementById('bd-view');
+  if (view) {
+    view.innerHTML = '<option value="">Main filter</option>' +
+      bdSavedFilters().map(x => `<option value="${bdEsc(x.id)}">${bdEsc(x.name)}</option>`).join('');
+    const x = bdViewSaved();
+    view.value = x ? x.id : '';
   }
+  const info = document.getElementById('bd-main-info');
+  if (info) info.textContent = bdQFilterText(bdMainSpec()) + (bdF.cats.length ? ' · ' + bdF.cats.map(bdCatLabel).join(', ') : '');
   const ps = document.getElementById('bd-f-pris');
-  if (ps) ps.innerHTML = getBDPriorities().map(p =>
-    `<span class="bd-chip ${bdF.pris.includes(p.id) ? 'on' : ''}" style="${bdF.pris.includes(p.id) ? '' : 'color:' + p.color + ';'}" onclick="bdToggleF('pris','${p.id}')">${bdEsc(p.label)}${p.builtin ? '' : `<span class="x" onclick="event.stopPropagation();bdDeletePriority('${p.id}')">✕</span>`}</span>`
-  ).join('');
-  const md = document.getElementById('bd-f-multi');
-  if (md) md.innerHTML = chip(bdF.multi !== false, '🔁 Multi-day tasks: ' + (bdF.multi !== false ? 'ON' : 'OFF'), 'bdToggleMulti()');
-  const om = document.getElementById('bd-f-only');
-  if (om) om.innerHTML = chip(!!bdF.onlyMulti, '📆 Sirf multi-day: ' + (bdF.onlyMulti ? 'ON' : 'OFF'), 'bdToggleOnlyMulti()');
-  const mxRow = document.getElementById('bd-f-max-row'), mx = document.getElementById('bd-f-maxdays');
-  if (mxRow) mxRow.style.display = bdF.onlyMulti ? 'flex' : 'none';
-  if (mx) mx.value = bdF.maxDays || '';
-  const mn = document.getElementById('bd-f-mindays');
-  if (mn) mn.value = bdF.minDays || '';
-  const nd = document.getElementById('bd-f-nodate');
-  if (nd) nd.innerHTML = chip(bdF.noDate, '📌 No date', 'bdToggleNoDate()');
-
+  if (ps) ps.innerHTML = getBDPriorities().filter(p => !p.builtin).map(p =>
+    `<span class="bd-chip" style="color:${p.color};">${bdEsc(p.label)}<span class="x" onclick="bdDeletePriority('${p.id}')">✕</span></span>`).join('');
   const badge = document.getElementById('bd-filter-badge');
-  if (badge) {
-    const n = (bdF.cats.length ? 1 : 0) + (bdF.pris.length ? 1 : 0) + (bdF.status.length ? 1 : 0) + (bdF.onlyMulti ? 1 : 0);
-    badge.textContent = (bdF.noDate ? 'No date' : bdRangeLabel()) + (n ? ` · +${n}` : '');
-  }
+  if (badge) badge.textContent = bdF.noDate ? 'No date' : bdRangeLabel();
 }
 
 // ---------- add / edit ----------
@@ -1013,17 +974,18 @@ function bdDelSub(id, sid) {
 }
 
 // ---------- archive ----------
-function bdAutoArchive(items) {
-  // Jo task ka din (aur deadline) beet gaya aur complete nahi hua => kal nahi dikhega, archive ho jayega
+function bdMarkMissed(items) {
+  // Din beet gaya aur complete nahi hua => archive nahi, bas us din ka subtask hisaab save
   const today = bdLocalDate(); let changed = false;
   items.forEach(i => {
     if (i.archived || i.done) return;
-    const sp = bdSpan(i); if (!sp) return;
-    if (sp[1] < today) {
-      i.archived = true; i.archiveType = 'auto';
-      i.archivedAt = new Date().toISOString(); i.archiveDate = sp[1];
-      changed = true;
-    }
+    const sp = bdSpan(i); if (!sp || sp[1] >= today) return;
+    i.missedLog = i.missedLog || [];
+    if (i.missedLog.some(m => m.date === sp[1])) return;
+    const subs = i.subtasks || [];
+    const done = subs.filter(s => s.done && (!s.doneAt || bdLocalDate(new Date(s.doneAt)) <= sp[1])).length;
+    i.missedLog.push({date: sp[1], subDone: done, subPending: subs.length - done, subTotal: subs.length, at: new Date().toISOString()});
+    changed = true;
   });
   return changed;
 }
@@ -1173,7 +1135,7 @@ function bdMakeSubtask(childId, parentId) {
   const reset = () => { if (sw) { sw.card.style.transform = ''; sw = null; } };
   document.addEventListener('pointerdown', e => {
     reset();
-    const card = e.target.closest('#bd-list .bd-card, #bd-nodate-list .bd-card');
+    const card = e.target.closest('#bd-list .bd-card');
     if (!card || e.target.closest('input,button,textarea,.bd-handle,.bd-sub')) return;
     sw = {card, x: e.clientX, y: e.clientY, dx: 0};
   });
@@ -1203,6 +1165,22 @@ function bdCardHTML(item, today, inArchive, px = '') {
   const pct = subs.length ? Math.round(subDone / subs.length * 100) : null;
   const sp = bdSpan(item);
   const done = !!item.done;
+  let left = '';
+  if (!done && sp) {
+    const end = item.deadline || item.taskDate;
+    const n = item.deadline && item.deadline >= today ? bdDaysLeft(item, today) : bdDiffDays(today, end);
+    const [txt, col] = sp[1] < today ? ['Missed', '#e74c3c'] : end <= today ? ['Today', '#f39c12'] : [n + 'd left', 'var(--success)'];
+    left = `<span style="font-size:.74rem;font-weight:700;white-space:nowrap;color:${col};">${txt}</span>`;
+  }
+  const missed = (item.missedLog || []).map(m => `<div style="font-size:.74rem;color:#e74c3c;margin-top:6px;">⏳ Missed ${bdFmt(m.date)}${m.subTotal ? ` · subtasks ${m.subDone}/${m.subTotal} pure, ${m.subPending} baki` : ''}</div>`).join('');
+  const head = check => `
+    <div style="display:flex;align-items:center;gap:10px;">
+      ${check ? `<input type="checkbox" ${done ? 'checked' : ''} onchange="toggleBDItem(${item.id})" class="bd-check">` : ''}
+      <div class="bd-title" style="flex:1;min-width:0;${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
+      ${left}
+      ${check && !px ? `<div class="bd-handle" onpointerdown="bdStartDrag(event,${item.id})" title="Press & drag to rearrange">☰</div>` : ''}
+    </div>`;
+  const tap = `onclick="bdCardTap(event,${item.id})"`;
 
   // date chips
   let dateChip = '';
@@ -1228,22 +1206,18 @@ function bdCardHTML(item, today, inArchive, px = '') {
       ? `⏳ Missed${item.archiveDate ? ' · ' + bdFmt(item.archiveDate) : ''}`
       : '📦 Manually archived';
     return `
-    <div class="bd-card" data-id="${item.id}" style="border-left-color:${pri.color};opacity:0.85;">
-      <div style="display:flex;align-items:flex-start;gap:10px;">
-        <div style="flex:1;min-width:0;">
-          <div class="bd-title" style="${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
-          ${meta}
-          <div style="font-size:0.72rem;color:var(--text2);margin-top:6px;">${why}</div>
-        </div>
-      </div>
+    <div class="bd-card" data-id="${item.id}" ${tap} style="border-left-color:${pri.color};opacity:0.85;">
+      ${head(false)}
+      ${item.open ? `${meta}${missed}
+      <div style="font-size:0.72rem;color:var(--text2);margin-top:6px;">${why}</div>
       <div style="display:flex;justify-content:flex-end;gap:2px;margin-top:6px;">
         <button class="btn btn-ghost btn-sm" onclick="bdUnarchive(${item.id})">♻️ Unarchive</button>
         <button class="bd-iconbtn" onclick="deleteBDItem(${item.id})" title="Delete">🗑</button>
-      </div>
+      </div>` : ''}
     </div>`;
   }
 
-  const subsHTML = (subs.length || item.open) && item.open ? `
+  const subsHTML = item.open ? `
     <div style="margin:8px 0 0 28px;">
       ${subs.map(s => `
         <div class="bd-sub ${s.done ? 'done' : ''}" data-id="${s.id}">
@@ -1260,24 +1234,17 @@ function bdCardHTML(item, today, inArchive, px = '') {
     </div>` : '';
 
   const progHTML = subs.length ? `
-    <div style="margin:8px 0 0 28px;cursor:pointer;" onclick="bdToggleOpen(${item.id})">
+    <div style="margin:8px 0 0 28px;">
       <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--text2);">
-        <span>${item.open ? '▾' : '▸'} Subtasks ${subDone}/${subs.length}</span><span style="font-weight:700;color:${pct === 100 ? 'var(--success)' : 'var(--text2)'};">${pct}% complete</span>
+        <span>Subtasks ${subDone}/${subs.length}</span><span style="font-weight:700;color:${pct === 100 ? 'var(--success)' : 'var(--text2)'};">${pct}% complete</span>
       </div>
       <div class="bd-prog-track"><div class="bd-prog-fill" style="width:${pct}%;"></div></div>
     </div>` : '';
 
   return `
-  <div class="bd-card" data-id="${item.id}" style="border-left-color:${pri.color};opacity:${done ? '0.65' : '1'};">
-    <div style="display:flex;align-items:flex-start;gap:10px;">
-      <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleBDItem(${item.id})"
-        class="bd-check">
-      <div style="flex:1;min-width:0;">
-        <div class="bd-title" style="${done ? 'text-decoration:line-through;color:var(--text2);' : ''}">${bdEsc(item.text)}</div>
-        ${meta}
-      </div>
-      ${px ? '' : `<div class="bd-handle" onpointerdown="bdStartDrag(event,${item.id})" title="Press & drag to rearrange">☰</div>`}
-    </div>
+  <div class="bd-card" data-id="${item.id}" ${tap} style="border-left-color:${pri.color};opacity:${done ? '0.65' : '1'};">
+    ${head(true)}
+    ${item.open ? `${meta}${missed}
     ${progHTML}
     ${subsHTML}
     <div class="bd-actions">
@@ -1285,8 +1252,11 @@ function bdCardHTML(item, today, inArchive, px = '') {
       <button class="bd-iconbtn" onclick="editBDItem(${item.id})" title="Edit">✏️</button>
       <button class="bd-iconbtn" onclick="bdArchiveItem(${item.id})" title="Archive">📦</button>
       <button class="bd-iconbtn" onclick="deleteBDItem(${item.id})" title="Delete">🗑</button>
-    </div>
+    </div>` : ''}
   </div>`;
+}
+function bdCardTap(e, id) {
+  if (!e.target.closest('input,button,select,.bd-handle,.bd-sub')) bdToggleOpen(id);
 }
 
 function renderBDList() {
@@ -1299,7 +1269,7 @@ function renderBDList() {
   localStorage.setItem('bd_filter', JSON.stringify(bdF));
 
   const items = getBDItems();
-  if (bdAutoArchive(items)) saveBDItems(items);
+  if (bdMarkMissed(items)) saveBDItems(items);
   bdSendSnapshot(items);
 
   renderBDCategorySelect();
@@ -1314,38 +1284,17 @@ function renderBDList() {
   const live = items.filter(i => !i.archived);
   const archived = items.filter(i => i.archived)
     .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
-  const dated = bdF.noDate ? [] : live.filter(i => !bdIsUndated(i) && bdMatchDate(i) && bdMatchBase(i) && bdMatchStatus(i));
-  const undated = live.filter(i => bdIsUndated(i) && bdMatchBase(i) && bdMatchStatus(i));
-
-  // stats
+  const f = bdView();
+  const shown = live.filter(i => bdInFilter(i, f));
   const stats = document.getElementById('bd-stats');
   if (stats) {
-    const shown = bdF.noDate ? undated : dated;
-    const p = shown.filter(i => !i.done).length, d = shown.length - p;
-    stats.textContent = `${bdF.noDate ? 'No date' : bdRangeLabel()} · Total: ${shown.length} · Pending: ${p} · Done: ${d}` +
-      (!bdF.noDate && undated.length ? ` · 📌 No date: ${undated.length}` : '') + (archived.length ? ` · 📦 ${archived.length}` : '');
+    const x = bdViewSaved(), p = shown.filter(i => !i.done).length;
+    const label = x ? bdQFilterText(x.filter) : bdF.noDate ? 'No date' : bdRangeLabel();
+    stats.textContent = `${label} · Total: ${shown.length} · Pending: ${p} · Done: ${shown.length - p}` +
+      (archived.length ? ` · 📦 ${archived.length}` : '');
   }
-
-  // dated list
-  if (bdF.noDate) {
-    list.innerHTML = `<div style="text-align:center;padding:18px;color:var(--text2);font-size:0.85rem;">📌 "No date" filter on hai — sirf bina-date wale tasks neeche dikh rahe hain.</div>`;
-  } else if (!dated.length) {
-    list.innerHTML = `<div style="text-align:center;padding:34px 10px;color:var(--text2);">
-      <div style="font-size:2rem;margin-bottom:10px;">🧠</div>
-      <div>${bdF.status.includes('done') && !bdF.status.includes('pending') ? 'Nothing completed in this range yet!' : 'Is filter/date range me koi task nahi. 🔥'}</div></div>`;
-  } else {
-    list.innerHTML = dated.map(i => bdCardHTML(i, today, false)).join('');
-  }
-
-  // no-date section
-  const ndBox = document.getElementById('bd-nodate-box');
-  const ndList = document.getElementById('bd-nodate-list');
-  const ndCount = document.getElementById('bd-nodate-count');
-  if (ndBox) ndBox.style.display = (undated.length || bdF.noDate) ? '' : 'none';
-  if (ndCount) ndCount.textContent = undated.length;
-  if (ndList) ndList.innerHTML = undated.length
-    ? undated.map(i => bdCardHTML(i, today, false)).join('')
-    : '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Koi no-date task nahi.</div>';
+  list.innerHTML = shown.length ? shown.map(i => bdCardHTML(i, today, false)).join('')
+    : '<div style="text-align:center;padding:34px 10px;color:var(--text2);">Is filter me koi task nahi. 🔥</div>';
 
   // archive section
   const arCount = document.getElementById('bd-archive-count');
@@ -1355,8 +1304,9 @@ function renderBDList() {
     ? archived.map(i => bdCardHTML(i, today, true)).join('')
     : '<div style="text-align:center;padding:14px;color:var(--text2);font-size:0.85rem;">Archive khali hai.</div>';
 
-  renderBDDone(items, today, new Set(dated.concat(undated).map(i => i.id)));
-  renderBDAnalysis(items);
+  // main + saare custom filters me se kisi me bhi na aane wale
+  const filters = [bdF].concat(bdSavedFilters().map(x => bdQResolve({bdFilter: x.filter})));
+  renderBDDone(items, today, new Set(live.filter(i => filters.some(x => bdInFilter(i, x))).map(i => i.id)));
 
   if (bdFocusSub) {
     const el = document.getElementById('bd-sub-in-' + bdFocusPx + bdFocusSub) || document.getElementById('bd-sub-in-' + bdFocusSub);
@@ -1374,7 +1324,7 @@ function bdDoneDay(i) {
 function renderBDDone(items, today, shown) {
   const list = document.getElementById('bd-done-list');
   if (!list) return;
-  const rows = items.filter(i => i.done || !shown.has(i.id))
+  const rows = items.filter(i => !shown.has(i.id))
     .map(i => ({i, day: bdDoneDay(i)}))
     .sort((a, b) => b.day.localeCompare(a.day) || String(b.i.doneAt || '').localeCompare(String(a.i.doneAt || '')));
   const count = document.getElementById('bd-done-count');
@@ -1398,68 +1348,12 @@ function renderBDDone(items, today, shown) {
   }).join('');
 }
 
-function renderBDAnalysis(items) {
-  const box = document.getElementById('bd-analysis-content');
-  const title = document.getElementById('bd-analysis-title');
-  if (!box) return;
-  // Manually archived tasks stats se bahar; auto-archived (missed) tasks "not complete" gine jate hain
-  const base = items.filter(i => i.archiveType !== 'manual' && bdMatchBase(i));
-  const pool = bdF.noDate
-    ? base.filter(bdIsUndated)
-    : base.filter(i => !bdIsUndated(i) && bdMatchDate(i));
-  const doneCnt = pool.filter(i => i.done).length;
-  if (title) title.textContent = `📊 Completion Breakdown — ${bdF.noDate ? '📌 No date tasks' : bdRangeLabel()}`;
-
-  if (!pool.length) {
-    box.innerHTML = `<div style="font-size:0.85rem;color:var(--text2);padding:6px 0;">${bdF.noDate ? 'Koi no-date task nahi.' : 'Is date range me koi task nahi.'}</div>`;
-    return;
-  }
-
-  const row = (label, total, done, fill) => {
-    const pct = total ? Math.round(done / total * 100) : 0;
-    return `<div style="margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.8rem;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;">
-        <span>${bdEsc(label)}: ${pct}% TASK COMPLETE</span>
-        <span style="color:var(--text2);font-weight:500;text-transform:none;white-space:nowrap;">${done}/${total}</span>
-      </div>
-      <div style="background:var(--surface2);border-radius:6px;height:10px;overflow:hidden;margin-top:5px;">
-        <div style="height:100%;width:${pct}%;background:${fill};border-radius:6px;transition:width 0.5s;"></div>
-      </div></div>`;
-  };
-  const head = t => `<p style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text2);margin:6px 0 10px;">${t}</p>`;
-
-  // per category
-  const catMap = new Map();
-  pool.forEach(i => {
-    const k = i.categoryId || '';
-    if (!catMap.has(k)) {
-      const c = getBDCategories().find(x => x.id === k);
-      catMap.set(k, {label: c ? c.label : (i.categoryLabel || 'Uncategorized'), total: 0, done: 0});
-    }
-    const g = catMap.get(k); g.total++; if (i.done) g.done++;
-  });
-  const catRows = [...catMap.values()].sort((a, b) => b.total - a.total)
-    .map(g => row(g.label, g.total, g.done, 'linear-gradient(90deg,var(--success),#52c48a)')).join('');
-
-  // per priority
-  const priRows = getBDPriorities().slice().sort((a, b) => bdPriRank(a.id) - bdPriRank(b.id))
-    .map(p => {
-      const g = pool.filter(i => i.priority === p.id);
-      return g.length ? row(p.label, g.length, g.filter(i => i.done).length, p.color) : '';
-    }).join('');
-
-  box.innerHTML = `
-    <div style="font-size:0.8rem;color:var(--text2);margin-bottom:10px;">Overall: ${doneCnt}/${pool.length} tasks complete</div>
-    ${head('Category wise')}${catRows}
-    ${head('Priority wise')}${priRows}`;
-}
-
 // Din badalne par (raat 12 ke baad) auto-archive + "Today" filter refresh
 setInterval(() => {
   try {
     if (bdLocalDate() === bdLastRenderDay) return;
     const it = getBDItems();
-    if (bdAutoArchive(it)) saveBDItems(it);
+    if (bdMarkMissed(it)) saveBDItems(it);
     if (typeof currentPage !== 'undefined' && currentPage === 'braindump') renderBDList();
     else bdLastRenderDay = bdLocalDate();
   } catch (e) {}

@@ -60,6 +60,7 @@ function bdStoreFilters(list) {
   localStorage.setItem('bd_saved_filters', JSON.stringify(list));
   bdSendSnapshot(getBDItems());
   bdRenderSaved();
+  renderBDList();
 }
 function bdChangeFilter(id, change) {
   const list = bdSavedFilters(), x = list.find(f => f.id === id);
