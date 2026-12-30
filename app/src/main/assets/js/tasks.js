@@ -458,15 +458,12 @@ function bdClearEdits(edits) {
 }
 function bdApplyTicks(items) {
   bdApplyEdits(items);
-  bdRollRepeat(items);
   const ticks = bdReadTicks();
   items.forEach(i => {
     const subs = i.subtasks || [];
     const events = [];
     if (ticks[i.id]) events.push({k: ticks[i.id], s: null});
     subs.forEach(s => { const k = ticks[i.id + ':' + s.id]; if (k) events.push({k, s}); });
-    // repeat task: pichhli baari ke tick nayi par mat lagao
-    if (i.after) for (let n = events.length - 1; n >= 0; n--) if (bdLocalDate(new Date(events[n].k.at)) <= i.after) events.splice(n, 1);
     if (!events.length) return;
     events.sort((x, y) => x.k.at.localeCompare(y.k.at));
     events.forEach(({k, s}) => {
@@ -940,7 +937,7 @@ function saveBDEdit() {
   it.priority = document.getElementById('bd-edit-priority').value;
   it.taskDate = document.getElementById('bd-edit-task-date').value || null;
   it.deadline = document.getElementById('bd-edit-deadline').value || null;
-  if (!bdSaveExtras(it)) return;
+  bdSaveExtras(it);
   bdDropEdit(id); saveBDItems(items);
   closeModal('bd-edit-modal');
   renderBDList();
@@ -1217,7 +1214,6 @@ function bdCardHTML(item, today, inArchive, px = '') {
     else if (item.deadline === today) dlBadge = `<span class="bd-meta-chip" style="background:rgba(243,156,18,0.15);color:#f39c12;border:1px solid #f39c12;font-weight:700;">⚠️ Due Today!</span>`;
     else if (item.deadline > today) dlBadge = `<span class="bd-meta-chip" style="background:rgba(39,174,96,0.12);color:var(--success);border:1px solid var(--success);font-weight:600;">⏰ ${bdDaysLeft(item, today)}d left · ${bdFmt(item.deadline)}</span>`;
   }
-  if (item.repeat) dlBadge += `<span class="bd-meta-chip" style="background:var(--surface2);color:var(--text2);">🔁 ${bdRepeatLabel(item.repeat)}</span>`;
   const meta = `
     <div class="bd-meta">
       ${item.categoryLabel ? `<span class="bd-meta-chip" style="background:var(--surface2);color:var(--text2);">${bdEsc(item.categoryLabel)}</span>` : ''}

@@ -751,18 +751,6 @@
       <input type="date" id="bd-edit-exclude" style="width:100%;" onchange="bdAddExclude()">
       <div class="bd-chips" id="bd-edit-excluded" style="margin-top:6px;"></div>
     </div>
-    <div class="form-group">
-      <label class="form-label">Repeat</label>
-      <select id="bd-edit-repeat" style="width:100%;" onchange="bdPaintExtras()">
-        <option value="">Repeat nahi</option>
-        <option value="weekly">Har week in dino</option>
-        <option value="every">Har N din</option>
-      </select>
-      <div class="bd-chips" id="bd-edit-week" style="margin-top:6px;"></div>
-      <div id="bd-edit-every-row" style="display:none;margin-top:6px;">
-        <input type="number" id="bd-edit-every" min="1" max="365" value="2" style="width:100%;">
-      </div>
-    </div>
     <button class="btn btn-primary" onclick="saveBDEdit()">💾 Save Changes</button>
   </div>
 </div>

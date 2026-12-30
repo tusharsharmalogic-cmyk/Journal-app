@@ -87,9 +87,7 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         val events = mutableListOf<Pair<JSONObject, JSONObject?>>()
         ticks.optJSONObject("$id")?.let { events.add(it to null) }
         for (s in subs) ticks.optJSONObject("$id:${s.getLong("id")}")?.let { events.add(it to s) }
-        val after = item.str("after")
         for ((tick, s) in events.sortedBy { it.first.getString("at") }) {
-            if (after.isNotEmpty() && day.format(stamp.parse(tick.getString("at"))!!) <= after) continue
             val done = tick.getBoolean("done")
             if (s != null) {
                 s.put("done", done)
@@ -150,43 +148,6 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         it.time = day.parse(date)!!
         it.add(Calendar.DATE, n)
         day.format(it.time)
-    }
-
-    private fun daysBetween(a: String, b: String): Int =
-        Math.round((day.parse(b)!!.time - day.parse(a)!!.time) / 86400000.0).toInt()
-
-    // Din beet gaya to repeat task ki agli baari (app ke bdRollRepeat jaisa)
-    private fun rollRepeat(item: JSONObject) {
-        val rep = item.optJSONObject("repeat") ?: return
-        val date = item.str("taskDate")
-        val dead = item.str("deadline")
-        val a = date.ifEmpty { dead }
-        val b = dead.ifEmpty { date }
-        if (a.isEmpty()) return
-        val start = minOf(a, b)
-        val end = maxOf(a, b)
-        val today = day.format(Date())
-        if (end >= today) return
-        val week = rep.optJSONArray("days").strings()
-        val every = maxOf(1, rep.optInt("n", 1))
-        val skip = dates(item, "excluded")
-        var next = today
-        for (n in 0 until 4000) {
-            val ok = if (rep.optString("type") == "weekly") {
-                val cal = Calendar.getInstance().apply { time = day.parse(next)!! }
-                "${cal.get(Calendar.DAY_OF_WEEK) - 1}" in week
-            } else daysBetween(start, next) % every == 0
-            if (ok && next !in skip) {
-                item.put("after", end)
-                item.put("taskDate", next)
-                item.put("deadline", if (dead.isEmpty()) JSONObject.NULL else shift(next, daysBetween(start, end)))
-                item.put("done", false)
-                val subs = item.optJSONArray("subtasks") ?: return
-                for (i in 0 until subs.length()) subs.getJSONObject(i).put("done", false)
-                return
-            }
-            next = shift(next, 1)
-        }
     }
 
     // range me koi aisa din hai jo exclude nahi hua?
@@ -279,7 +240,6 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
         for (item in ordered) {
             val id = item.getLong("id")
             applyEdits(item, edits)
-            rollRepeat(item)
             applyTicks(item, ticks)
             val done = item.optBoolean("done")
             val date = item.str("taskDate")
