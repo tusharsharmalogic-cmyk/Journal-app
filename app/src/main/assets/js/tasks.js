@@ -763,7 +763,7 @@ function bdMatchBase(i, f = bdF) {
   if (f.cats.length && !f.cats.includes(i.categoryId)) return false;
   if (f.pris.length && !f.pris.includes(i.priority)) return false;
   if (f.onlyMulti) { // task ki total lambai (start se deadline), bache hue din se matlab nahi
-    const sp = bdSpan(i), len = sp ? bdDiffDays(sp[0], sp[1]) + 1 : 0;
+    const sp = bdSpan(i), len = sp ? bdDiffDays(sp[0], sp[1]) + 1 - (i.excluded || []).filter(d => d >= sp[0] && d <= sp[1]).length : 0;
     if (len < 2 || (f.minDays && len < f.minDays) || (f.maxDays && len > f.maxDays)) return false;
   }
   return true;

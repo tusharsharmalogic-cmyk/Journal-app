@@ -255,7 +255,8 @@ class TaskListView(private val activity: AppCompatActivity, private val editable
             if (status.isNotEmpty() && (if (done) "done" else "pending") !in status) continue
             if (f.optBoolean("onlyMulti")) {
                 val len = if (undated) 0L else
-                    Math.round((day.parse(end)!!.time - day.parse(start)!!.time) / 86400000.0) + 1
+                    Math.round((day.parse(end)!!.time - day.parse(start)!!.time) / 86400000.0) + 1 -
+                        dates(item, "excluded").count { it >= start && it <= end }
                 val max = f.optInt("maxDays", 0)
                 val min = f.optInt("minDays", 0)
                 if (len < 2 || (min > 0 && len < min) || (max > 0 && len > max)) continue
