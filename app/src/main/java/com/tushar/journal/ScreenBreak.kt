@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Har N minute screen time ke baad apna message (jaise eye rest). */
@@ -24,6 +25,34 @@ object ScreenBreak {
 
     private fun prefs(c: Context) = c.getSharedPreferences("screen_break", Context.MODE_PRIVATE)
 
+    // "Add another notification" wale extra timers
+    private fun extras(c: Context): List<JSONObject> = try {
+        val a = JSONArray(prefs(c).getString("extras", "[]"))
+        (0 until a.length()).map { a.getJSONObject(it) }
+    } catch (_: Exception) { emptyList() }
+
+    private fun saveExtras(c: Context, list: List<JSONObject>) {
+        prefs(c).edit().putString("extras", JSONArray(list).toString()).commit()
+    }
+
+    fun setExtras(c: Context, json: String) {
+        val a = try { JSONArray(json) } catch (_: Exception) { return }
+        val old = extras(c).associateBy { it.getString("id") }
+        val now = System.currentTimeMillis()
+        saveExtras(c, (0 until a.length()).map {
+            val x = a.getJSONObject(it)
+            val o = old[x.getString("id")]
+            val m = x.optInt("minutes", 20).coerceIn(1, 1440)
+            val on = x.optBoolean("on")
+            // chal raha timer waisa hi rahe, naya/badla hua zero se
+            val keep = on && o != null && o.optBoolean("on") && o.optInt("minutes") == m
+            JSONObject().put("id", x.getString("id")).put("on", on).put("minutes", m)
+                .put("message", x.optString("message").trim().ifEmpty { DEFAULT_MSG })
+                .put("since", if (keep) o!!.optLong("since", now) else now)
+        })
+        schedule(c)
+    }
+
     fun get(c: Context): String {
         val p = prefs(c)
         val on = p.getBoolean("on", false)
@@ -33,6 +62,11 @@ object ScreenBreak {
             .put("reset", p.getInt("reset", 5))
             .put("message", p.getString("message", DEFAULT_MSG))
             .put("used", if (on && ScreenTime.hasAccess(c)) used(c) / 60000 else 0)
+            .put("extras", JSONArray(extras(c).map {
+                if (it.optBoolean("on") && ScreenTime.hasAccess(c))
+                    it.put("used", used(c, it.optLong("since")) / 60000)
+                it
+            }))
             .toString()
     }
 
@@ -50,9 +84,9 @@ object ScreenBreak {
     }
 
     // "since" ke baad screen kitni der on rahi (ms)
-    private fun used(c: Context): Long {
+    private fun used(c: Context, from0: Long = prefs(c).getLong("since", System.currentTimeMillis())): Long {
         val now = System.currentTimeMillis()
-        val since = minOf(prefs(c).getLong("since", now), now)
+        val since = minOf(from0, now)
         val usm = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = usm.queryEvents(since - 12 * 3600000L, now)
         val ev = UsageEvents.Event()
@@ -104,30 +138,45 @@ object ScreenBreak {
         }
     }
 
+    // sabse pehle jo timer poora hoga, usi ka alarm
     fun schedule(c: Context) {
         val p = prefs(c)
-        if (!p.getBoolean("on", false)) {
-            c.getSystemService(AlarmManager::class.java).cancel(alarmIntent(c))
-            return
+        val access = ScreenTime.hasAccess(c)
+        val waits = mutableListOf<Long>()
+        if (p.getBoolean("on", false)) {
+            val limit = p.getInt("minutes", 20) * 60000L
+            waits.add(if (access) limit - used(c) else limit)
         }
-        val limit = p.getInt("minutes", 20) * 60000L
-        alarmIn(c, if (ScreenTime.hasAccess(c)) limit - used(c) else limit)
+        extras(c).filter { it.optBoolean("on") }.forEach {
+            val limit = it.getInt("minutes") * 60000L
+            waits.add(if (access) limit - used(c, it.optLong("since")) else limit)
+        }
+        val next = waits.minOrNull()
+        if (next == null) c.getSystemService(AlarmManager::class.java).cancel(alarmIntent(c))
+        else alarmIn(c, next)
     }
 
     fun check(c: Context) {
         val p = prefs(c)
-        if (!p.getBoolean("on", false)) return
-        val limit = p.getInt("minutes", 20) * 60000L
         // Usage access hat gaya ho to baad me dobara dekho
-        if (!ScreenTime.hasAccess(c)) return alarmIn(c, limit)
-        if (used(c) >= limit - 5000L) {
-            notify(c, p.getString("message", DEFAULT_MSG) ?: DEFAULT_MSG)
-            p.edit().putLong("since", System.currentTimeMillis()).commit()
+        if (ScreenTime.hasAccess(c)) {
+            if (p.getBoolean("on", false) && used(c) >= p.getInt("minutes", 20) * 60000L - 5000L) {
+                notify(c, p.getString("message", DEFAULT_MSG) ?: DEFAULT_MSG, "screen_break")
+                p.edit().putLong("since", System.currentTimeMillis()).commit()
+            }
+            val list = extras(c)
+            list.filter { it.optBoolean("on") }.forEach {
+                if (used(c, it.optLong("since")) >= it.getInt("minutes") * 60000L - 5000L) {
+                    notify(c, it.optString("message", DEFAULT_MSG), "screen_break_" + it.getString("id"))
+                    it.put("since", System.currentTimeMillis())
+                }
+            }
+            saveExtras(c, list)
         }
         schedule(c)
     }
 
-    private fun notify(c: Context, message: String) {
+    private fun notify(c: Context, message: String, tag: String) {
         val nm = NotificationManagerCompat.from(c)
         if (!nm.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= 26) {
@@ -147,7 +196,7 @@ object ScreenBreak {
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build()
-        try { nm.notify("screen_break", 2, n) } catch (_: SecurityException) {}
+        try { nm.notify(tag, 2, n) } catch (_: SecurityException) {}
     }
 }
 

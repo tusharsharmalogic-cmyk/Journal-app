@@ -25,12 +25,23 @@ function _remPayload(it, r) {
   return { id: _remKey(it.cat, it.q), cat: it.cat, q: it.q, hour: +t[0], minute: +t[1],
            days: r.days || _remDefaultDays(it), title: r.title || it.cat || 'DayStack', body: r.body || it.q };
 }
+function _remSlots(saved) {
+  const first = Object.assign({}, saved);
+  delete first.more;
+  return [first].concat((saved && saved.more) || []);
+}
 function syncReminders() {
   if (!window.Android || !window.Android.syncReminders) return;
   const rem = state.settings.reminders || {};
-  const list = _mainQuestions()
-    .filter(it => (rem[_remKey(it.cat, it.q)] || {}).enabled)
-    .map(it => _remPayload(it, rem[_remKey(it.cat, it.q)]));
+  const list = [];
+  _mainQuestions().forEach(it => {
+    _remSlots(rem[_remKey(it.cat, it.q)]).forEach((r, n) => {
+      if (!r.enabled) return;
+      const p = _remPayload(it, r);
+      if (n) p.id += '\u0001' + n;
+      list.push(p);
+    });
+  });
   window.Android.syncReminders(JSON.stringify(list));
 }
 
@@ -66,8 +77,9 @@ function renderNotifSettings() {
     name.textContent = it.q;
     name.style.cssText = 'font-size:0.85rem;font-weight:600;';
     const info = document.createElement('div');
-    info.textContent = saved.enabled
-      ? '🔔 ' + saved.time + ' · ' + (_daysLabel(saved.days || _remDefaultDays(it)) || 'Roz')
+    const on = _remSlots(saved).filter(r => r.enabled);
+    info.textContent = on.length
+      ? '🔔 ' + on.map(r => r.time + ' · ' + (_daysLabel(r.days || _remDefaultDays(it)) || 'Roz')).join(', ')
       : '🔕 Off';
     info.style.cssText = 'font-size:0.75rem;color:var(--text2);';
     head.appendChild(name); head.appendChild(info); card.appendChild(head);
@@ -77,55 +89,78 @@ function renderNotifSettings() {
       _remOpen = body.style.display === 'none' ? key : '';
       body.style.display = _remOpen ? '' : 'none';
     });
-    const field = (label, el) => {
-      const l = document.createElement('label');
-      l.className = 'form-label'; l.textContent = label; l.style.marginTop = '10px';
-      body.appendChild(l); body.appendChild(el);
-      return el;
-    };
-    const time = field('Time', document.createElement('input'));
-    time.type = 'time'; time.value = saved.time || '09:00';
-    let days = saved.days ? saved.days.slice() : null;   // null = question ke din
-    const chips = field('Din', document.createElement('div'));
-    chips.className = 'day-chips';
-    const paint = () => {
-      chips.innerHTML = '';
-      const cur = days || _remDefaultDays(it);
-      DAY_NAMES.forEach((n, d) => {
-        const c = document.createElement('button');
-        c.type = 'button'; c.textContent = n;
-        c.className = 'day-chip' + (cur.includes(d) ? ' on' : '');
-        c.onclick = () => { days = cur.slice(); _toggleDay(days, d); paint(); };
-        chips.appendChild(c);
-      });
-      if (days) chips.appendChild(cqMkBtn('↺ Question ke din', () => { days = null; paint(); }));
-    };
-    paint();
-    const title = field('Notification title', document.createElement('input'));
-    title.type = 'text'; title.value = saved.title || ''; title.placeholder = it.cat || 'DayStack';
-    const msg = field('Notification message', document.createElement('textarea'));
-    msg.value = saved.body || ''; msg.placeholder = it.q;
-    const collect = on => ({ enabled: on, time: time.value || '09:00', days: days,
-                             title: title.value.trim(), body: msg.value.trim() });
-    const store = async on => {
-      if (on && days && !days.length) { showToast('⚠️ Kam se kam ek din chuno'); return; }
-      if (!_serverLoaded) { showToast('⏳ Data load ho raha hai'); return; }
+    const forms = [];   // har notification ka collect()
+    // Sab forms ka likha hua ek saath save, taaki re-render me kuch na ude
+    const persist = (change) => {
+      if (!_serverLoaded) { showToast('⏳ Data load ho raha hai'); return false; }
+      const list = forms.map(f => f());
+      if (change) change(list);
       if (!state.settings.reminders) state.settings.reminders = {};
-      state.settings.reminders[key] = collect(on);
-      if (on && window.Android && window.Android.requestNotificationPermission) window.Android.requestNotificationPermission();
+      state.settings.reminders[key] = Object.assign({}, list[0], { more: list.slice(1) });
       saveState(); renderNotifSettings();
-      showToast(on ? '🔔 Reminder set' : '🔕 Reminder off');
+      return true;
     };
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
-    row.appendChild(cqMkBtn('💾 Save & ON', () => store(true)));
-    row.appendChild(cqMkBtn('Off', () => store(false)));
-    row.appendChild(cqMkBtn('Test', () => {
-      if (!window.Android || !window.Android.testReminder) { showToast('Sirf Android app me chalega'); return; }
-      if (!window.Android.notificationsEnabled()) { window.Android.requestNotificationPermission(); return; }
-      window.Android.testReminder(JSON.stringify(_remPayload(it, collect(true))));
-    }));
-    body.appendChild(row);
+    const slots = _remSlots(saved);
+    slots.forEach((slot, n) => {
+      const wrap = document.createElement('div');
+      if (n) wrap.style.cssText = 'border-top:1.5px dashed var(--border);margin-top:14px;padding-top:4px;';
+      body.appendChild(wrap);
+      const field = (label, el) => {
+        const l = document.createElement('label');
+        l.className = 'form-label'; l.textContent = label; l.style.marginTop = '10px';
+        wrap.appendChild(l); wrap.appendChild(el);
+        return el;
+      };
+      const time = field(slots.length > 1 ? 'Time (notification ' + (n + 1) + ')' : 'Time', document.createElement('input'));
+      time.type = 'time'; time.value = slot.time || '09:00';
+      let days = slot.days ? slot.days.slice() : null;   // null = question ke din
+      const chips = field('Din', document.createElement('div'));
+      chips.className = 'day-chips';
+      const paint = () => {
+        chips.innerHTML = '';
+        const cur = days || _remDefaultDays(it);
+        DAY_NAMES.forEach((dn, d) => {
+          const c = document.createElement('button');
+          c.type = 'button'; c.textContent = dn;
+          c.className = 'day-chip' + (cur.includes(d) ? ' on' : '');
+          c.onclick = () => { days = cur.slice(); _toggleDay(days, d); paint(); };
+          chips.appendChild(c);
+        });
+        if (days) chips.appendChild(cqMkBtn('↺ Question ke din', () => { days = null; paint(); }));
+      };
+      paint();
+      const title = field('Notification title', document.createElement('input'));
+      title.type = 'text'; title.value = slot.title || ''; title.placeholder = it.cat || 'DayStack';
+      const msg = field('Notification message', document.createElement('textarea'));
+      msg.value = slot.body || ''; msg.placeholder = it.q;
+      let enabled = !!slot.enabled;
+      const collect = () => ({ enabled: enabled, time: time.value || '09:00', days: days,
+                               title: title.value.trim(), body: msg.value.trim() });
+      forms.push(collect);
+      const store = on => {
+        if (on && days && !days.length) { showToast('⚠️ Kam se kam ek din chuno'); return; }
+        const was = enabled;
+        enabled = on;
+        if (!persist()) { enabled = was; return; }
+        if (on && window.Android && window.Android.requestNotificationPermission) window.Android.requestNotificationPermission();
+        showToast(on ? '🔔 Reminder set' : '🔕 Reminder off');
+      };
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
+      row.appendChild(cqMkBtn('💾 Save & ON', () => store(true)));
+      row.appendChild(cqMkBtn('Off', () => store(false)));
+      row.appendChild(cqMkBtn('Test', () => {
+        if (!window.Android || !window.Android.testReminder) { showToast('Sirf Android app me chalega'); return; }
+        if (!window.Android.notificationsEnabled()) { window.Android.requestNotificationPermission(); return; }
+        window.Android.testReminder(JSON.stringify(_remPayload(it, collect())));
+      }));
+      if (n) row.appendChild(cqMkBtn('🗑 Delete', () => persist(list => list.splice(n, 1))));
+      wrap.appendChild(row);
+    });
+    const add = cqMkBtn('➕ Add another notification', () =>
+      persist(list => list.push({ enabled: false, time: '09:00', days: null, title: '', body: '' })));
+    add.style.marginTop = '14px';
+    body.appendChild(add);
     card.appendChild(body);
     box.appendChild(card);
   });

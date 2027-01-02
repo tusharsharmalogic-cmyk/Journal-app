@@ -106,6 +106,9 @@ class MainActivity : AppCompatActivity() {
             ScreenBreak.set(applicationContext, on, minutes, message, reset)
 
         @JavascriptInterface
+        fun setScreenBreakExtras(json: String) = ScreenBreak.setExtras(applicationContext, json)
+
+        @JavascriptInterface
         fun syncReminders(json: String) = Reminders.sync(applicationContext, json)
 
         @JavascriptInterface
